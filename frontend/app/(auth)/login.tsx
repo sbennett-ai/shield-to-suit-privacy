@@ -46,7 +46,7 @@ export default function Login() {
       >
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.brand}>
-            <Image source={require("../../assets/images/logo.jpg")} style={styles.logo} />
+            <Image source={require("../../assets/images/logo.jpg")} style={styles.logo} resizeMode="contain" />
             <Text style={styles.title}>SHIELD<Text style={{ color: colors.primary }}> </Text>TO SUIT</Text>
             <Text style={styles.subtitle}>SECURE TERMINAL ACCESS</Text>
           </View>
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
   scroll: { padding: spacing.lg, paddingTop: spacing.xl, gap: spacing.lg },
   brand: { alignItems: "center", marginVertical: spacing.xl, gap: spacing.sm },
-  logo: { width: 130, height: 130, marginBottom: 8, resizeMode: "contain" },
+  logo: { width: 130, height: 130, marginBottom: 8 },
   title: { color: colors.textPrimary, fontSize: 32, fontWeight: "900", letterSpacing: 2 },
   subtitle: { color: colors.textSecondary, fontSize: 11, letterSpacing: 4, fontWeight: "600" },
   card: {

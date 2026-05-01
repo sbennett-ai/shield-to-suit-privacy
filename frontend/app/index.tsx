@@ -17,7 +17,7 @@ export default function Index() {
 
   return (
     <View style={styles.container} testID="splash-screen">
-      <Image source={require("../assets/images/logo.jpg")} style={styles.logo} />
+      <Image source={require("../assets/images/logo.jpg")} style={styles.logo} resizeMode="contain" />
       <Text style={styles.title}>SHIELD<Text style={{ color: colors.primary }}> </Text>TO SUIT</Text>
       <Text style={styles.subtitle}>PUBLIC SAFETY CAREERS</Text>
       <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
