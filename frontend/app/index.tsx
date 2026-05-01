@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, ActivityIndicator, StyleSheet, Image } from "react-native";
 import { useRouter } from "expo-router";
 import { useAuth } from "../src/auth";
 import { colors } from "../src/theme";
@@ -17,6 +17,7 @@ export default function Index() {
 
   return (
     <View style={styles.container} testID="splash-screen">
+      <Image source={require("../assets/images/logo.jpg")} style={styles.logo} />
       <Text style={styles.title}>SHIELD<Text style={{ color: colors.primary }}> </Text>TO SUIT</Text>
       <Text style={styles.subtitle}>PUBLIC SAFETY CAREERS</Text>
       <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
@@ -31,17 +32,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  title: {
-    color: colors.textPrimary,
-    fontSize: 36,
-    fontWeight: "900",
-    letterSpacing: 2,
-  },
-  subtitle: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 4,
-    marginTop: 8,
-  },
+  logo: { width: 160, height: 160, marginBottom: 24, resizeMode: "contain" },
+  title: { color: colors.textPrimary, fontSize: 36, fontWeight: "900", letterSpacing: 2 },
+  subtitle: { color: colors.textSecondary, fontSize: 12, fontWeight: "600", letterSpacing: 4, marginTop: 8 },
 });
