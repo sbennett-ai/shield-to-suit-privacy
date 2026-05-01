@@ -1,5 +1,6 @@
 from fastapi import FastAPI, APIRouter, HTTPException, Depends, status, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.responses import HTMLResponse, FileResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -781,6 +782,22 @@ async def stripe_webhook(request: Request):
 @api_router.get("/")
 async def root():
     return {"message": "Public Safety Job Finder API"}
+
+
+@api_router.get("/privacy", response_class=HTMLResponse)
+async def privacy_page():
+    path = ROOT_DIR / "privacy-policy.html"
+    if path.exists():
+        return FileResponse(path, media_type="text/html")
+    return HTMLResponse("<h1>Privacy Policy</h1><p>Coming soon.</p>")
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+async def privacy_page_root():
+    path = ROOT_DIR / "privacy-policy.html"
+    if path.exists():
+        return FileResponse(path, media_type="text/html")
+    return HTMLResponse("<h1>Privacy Policy</h1><p>Coming soon.</p>")
 
 
 # ---------------------- SEED DATA ----------------------
