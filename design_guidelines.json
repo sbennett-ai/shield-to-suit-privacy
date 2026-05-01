@@ -1,0 +1,110 @@
+{
+  "theme": "Dark",
+  "archetype": "Archetype 4 (Swiss & High-Contrast) - Tactical Minimalist variant",
+  "vibe": "Tactical Minimalism, Authoritative, High-Security, Trustworthy, Precision",
+  "colors": {
+    "background": "#050505",
+    "surface": "#111111",
+    "surface_elevated": "#1A1A1A",
+    "border": "#262626",
+    "primary": "#FACC15",
+    "primary_hover": "#CA8A04",
+    "secondary": "#2563EB",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#A3A3A3",
+    "text_inverse": "#000000",
+    "danger": "#DC2626",
+    "success": "#16A34A"
+  },
+  "typography": {
+    "headings": {
+      "fontFamily": "Outfit",
+      "weights": ["700", "900"],
+      "usage": "Bold, authoritative headlines, screen titles. Tight tracking."
+    },
+    "body": {
+      "fontFamily": "IBM Plex Sans",
+      "weights": ["400", "500"],
+      "usage": "Job descriptions, resume content, input fields."
+    },
+    "mono": {
+      "fontFamily": "Roboto Mono",
+      "weights": ["500"],
+      "usage": "Salary ($100k+), badges, AI scanning data, code-like intel."
+    },
+    "scale": {
+      "h1": "text-4xl (32px - 36px)",
+      "h2": "text-2xl (24px)",
+      "h3": "text-xl (20px)",
+      "body": "text-base (16px)",
+      "small": "text-sm (14px)",
+      "micro": "text-xs (12px)"
+    }
+  },
+  "layout_and_spacing": {
+    "container_padding": "px-6 (24px)",
+    "gap_large": "gap-8 (32px)",
+    "gap_small": "gap-4 (16px)",
+    "radius": "rounded-md (6px)",
+    "borders": "1px solid #262626",
+    "grid": "Control Room Grid - Dense, functional layouts. No loose floating items. Use 1px borders to separate content zones."
+  },
+  "components": {
+    "buttons": {
+      "style": "Flat, sharp corners (max 4px radius), no shadows. High contrast text.",
+      "primary": "bg-[#FACC15] text-[#000000] font-bold uppercase tracking-wider",
+      "secondary": "bg-transparent border border-[#262626] text-[#FFFFFF]"
+    },
+    "inputs": {
+      "style": "Flat bg-[#111111], border border-[#262626], text-[#FFFFFF], placeholder-[#A3A3A3]",
+      "focus": "border-[#FACC15] ring-1 ring-[#FACC15]"
+    },
+    "cards": {
+      "style": "border border-[#262626] bg-[#111111], padding 16px to 24px. NO SHADOWS. Strict grid alignment."
+    },
+    "bottom_sheet": {
+      "style": "bg-[#1A1A1A] border-t border-[#262626], rounded-t-2xl. Thumb-friendly gesture zone."
+    },
+    "navigation": {
+      "style": "Bottom tab bar: bg-[#050505] border-t border-[#262626], active icon #FACC15, inactive #A3A3A3"
+    }
+  },
+  "motion_and_interactions": {
+    "haptics": "MANDATORY on button press, tab switch, and document upload success to emulate tactical gear clicks.",
+    "animations": "60fps Reanimated. Snappy, technical feel. No bouncy springs. Use linear or ease-out-quad.",
+    "ai_scan": "Glowing horizontal line over document with 'decoding...' text effect using Roboto Mono.",
+    "page_transition": "Fade and slight slide-up (10px) to mimic secure terminal access."
+  },
+  "media": {
+    "guidelines": "Use heavy dark overlays (bg-black/60) on all images to maintain contrast and tactical mood. Never let an image wash out the text.",
+    "image_urls": [
+      {
+        "url": "https://images.unsplash.com/photo-1771340590599-fefa36e184b3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA0MTJ8MHwxfHNlYXJjaHwyfHxsYXclMjBlbmZvcmNlbWVudCUyMG9mZmljZXIlMjBwb3J0cmFpdHxlbnwwfHx8fDE3Nzc2MTA0MzN8MA&ixlib=rb-4.1.0&q=85",
+        "description": "Officer with medals and badge",
+        "category": "hero_onboarding"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1770219792101-d0d8ae839fc0?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MTJ8MHwxfHNlYXJjaHwxfHxwb2xpY2UlMjBiYWRnZSUyMGRhcmt8ZW58MHx8fHwxNzc3NjEwNDMzfDA&ixlib=rb-4.1.0&q=85",
+        "description": "Close-up of a metropolitan police badge",
+        "category": "job_premium_banner"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1734209648349-f316c5d5c2e9?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MTJ8MHwxfHNlYXJjaHwyfHxwb2xpY2UlMjBiYWRnZSUyMGRhcmt8ZW58MHx8fHwxNzc3NjEwNDMzfDA&ixlib=rb-4.1.0&q=85",
+        "description": "Close up of a police officer's uniform",
+        "category": "profile_background"
+      }
+    ]
+  },
+  "testing": {
+    "attributes": "All interactive elements MUST use data-testid. E.g., data-testid='apply-job-button', data-testid='upload-transcript-input'"
+  },
+  "instructions_to_main_agent": [
+    "Build a React Native Expo hybrid mobile app. Use standard StyleSheet or NativeWind mapping exactly to these design tokens.",
+    "Implement the UI with a strict 'Tactical Minimalist' dark mode. Do not use generic shadows.",
+    "For document uploading (transcripts/certs), build a dedicated screen mimicking a high-tech scanner, using the AI scan motion rules.",
+    "For the ATS-tailored resume generation, use a Light Mode document preview component within the dark app context (to represent paper accuracy).",
+    "List high-paying jobs ($100k+) in dense 'Control Room' grid cards with clear 1px borders.",
+    "Adhere strictly to WCAG AA contrast (min 4.5:1) for all text on the dark #050505 background.",
+    "Apply testIDs to all interactive views, touches, and forms as requested in the testing rules."
+  ]
+}
