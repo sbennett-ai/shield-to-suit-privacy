@@ -32,7 +32,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  logo: { width: 160, height: 160, marginBottom: 24, resizeMode: "contain" },
+  logo: { width: 160, height: 160, marginBottom: 24 },
   title: { color: colors.textPrimary, fontSize: 36, fontWeight: "900", letterSpacing: 2 },
   subtitle: { color: colors.textSecondary, fontSize: 12, fontWeight: "600", letterSpacing: 4, marginTop: 8 },
 });
