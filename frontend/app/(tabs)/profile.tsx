@@ -1,0 +1,320 @@
+import { useState, useCallback, useEffect } from "react";
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+  Alert,
+  ActivityIndicator,
+} from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { colors, spacing, radius } from "../../src/theme";
+import { api } from "../../src/api";
+import { useAuth } from "../../src/auth";
+
+export default function ProfileScreen() {
+  const { user, logout } = useAuth();
+  const router = useRouter();
+  const [profile, setProfile] = useState<any>({
+    full_name: "", phone: "", address: "", headline: "", summary: "",
+    skills: [], education: [], experience: [], certifications: [], linkedin: "",
+  });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const skillsInput = (profile.skills || []).join(", ");
+  const certsInput = (profile.certifications || []).join(", ");
+
+  const load = useCallback(async () => {
+    try {
+      const res = await api.get("/profile");
+      setProfile({
+        full_name: res.data.full_name || "",
+        phone: res.data.phone || "",
+        address: res.data.address || "",
+        headline: res.data.headline || "",
+        summary: res.data.summary || "",
+        skills: res.data.skills || [],
+        certifications: res.data.certifications || [],
+        education: res.data.education || [],
+        experience: res.data.experience || [],
+        linkedin: res.data.linkedin || "",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useEffect(() => { load(); }, [load]);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await api.put("/profile", profile);
+      Alert.alert("Saved", "Profile updated.");
+    } catch (e: any) {
+      Alert.alert("Save failed", e?.response?.data?.detail || "Try again");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addExperience = () => {
+    setProfile({
+      ...profile,
+      experience: [...(profile.experience || []), { title: "", agency: "", years: "", bullets: "" }],
+    });
+  };
+
+  const updateExp = (idx: number, key: string, val: string) => {
+    const exp = [...profile.experience];
+    exp[idx] = { ...exp[idx], [key]: val };
+    setProfile({ ...profile, experience: exp });
+  };
+
+  const removeExp = (idx: number) => {
+    const exp = [...profile.experience];
+    exp.splice(idx, 1);
+    setProfile({ ...profile, experience: exp });
+  };
+
+  const addEducation = () => {
+    setProfile({
+      ...profile,
+      education: [...(profile.education || []), { school: "", degree: "", field: "", year: "" }],
+    });
+  };
+
+  const updateEdu = (idx: number, key: string, val: string) => {
+    const edu = [...profile.education];
+    edu[idx] = { ...edu[idx], [key]: val };
+    setProfile({ ...profile, education: edu });
+  };
+
+  const removeEdu = (idx: number) => {
+    const edu = [...profile.education];
+    edu.splice(idx, 1);
+    setProfile({ ...profile, education: edu });
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.loading}>
+        <ActivityIndicator color={colors.primary} size="large" />
+      </View>
+    );
+  }
+
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      style={{ flex: 1, backgroundColor: colors.background }}
+    >
+      <ScrollView
+        testID="profile-screen"
+        contentContainerStyle={{ padding: spacing.md, gap: spacing.md, paddingBottom: 120 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.userBar}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.userName}>{user?.full_name}</Text>
+            <Text style={styles.userEmail}>{user?.email}</Text>
+            {user?.is_admin && (
+              <View style={styles.adminBadge}>
+                <Ionicons name="shield-checkmark" size={10} color={colors.textInverse} />
+                <Text style={styles.adminBadgeText}>OWNER / ADMIN</Text>
+              </View>
+            )}
+          </View>
+          <TouchableOpacity
+            testID="logout-button"
+            style={styles.logoutBtn}
+            onPress={async () => {
+              await logout();
+              router.replace("/(auth)/login");
+            }}
+          >
+            <Ionicons name="log-out-outline" size={20} color={colors.danger} />
+          </TouchableOpacity>
+        </View>
+
+        <Section title="PERSONAL INFO">
+          <Field label="FULL NAME" testID="profile-name" value={profile.full_name} onChange={(v) => setProfile({ ...profile, full_name: v })} />
+          <Field label="HEADLINE (e.g., 8-yr Patrol Sergeant)" testID="profile-headline" value={profile.headline} onChange={(v) => setProfile({ ...profile, headline: v })} />
+          <Field label="PHONE" testID="profile-phone" value={profile.phone} onChange={(v) => setProfile({ ...profile, phone: v })} />
+          <Field label="ADDRESS" testID="profile-address" value={profile.address} onChange={(v) => setProfile({ ...profile, address: v })} />
+          <Field label="LINKEDIN" testID="profile-linkedin" value={profile.linkedin} onChange={(v) => setProfile({ ...profile, linkedin: v })} />
+          <Field label="SUMMARY" testID="profile-summary" value={profile.summary} onChange={(v) => setProfile({ ...profile, summary: v })} multiline />
+        </Section>
+
+        <Section title="SKILLS (comma separated)">
+          <TextInput
+            testID="profile-skills"
+            style={[styles.input, { minHeight: 80, textAlignVertical: "top" }]}
+            placeholder="Patrol Operations, Firearms, ICS-300, Spanish, Defensive Tactics"
+            placeholderTextColor={colors.textSecondary}
+            multiline
+            value={skillsInput}
+            onChangeText={(v) => setProfile({ ...profile, skills: v.split(",").map((s) => s.trim()).filter(Boolean) })}
+          />
+        </Section>
+
+        <Section title="CERTIFICATIONS (comma separated)">
+          <TextInput
+            testID="profile-certs"
+            style={[styles.input, { minHeight: 60, textAlignVertical: "top" }]}
+            placeholder="POST Cert, EMT-B, FBI National Academy"
+            placeholderTextColor={colors.textSecondary}
+            multiline
+            value={certsInput}
+            onChangeText={(v) => setProfile({ ...profile, certifications: v.split(",").map((s) => s.trim()).filter(Boolean) })}
+          />
+        </Section>
+
+        <Section title="EDUCATION" right={
+          <TouchableOpacity onPress={addEducation} testID="add-education">
+            <Ionicons name="add-circle" size={24} color={colors.primary} />
+          </TouchableOpacity>
+        }>
+          {(profile.education || []).map((e: any, idx: number) => (
+            <View key={idx} style={styles.subCard}>
+              <Field label="SCHOOL" value={e.school || ""} onChange={(v) => updateEdu(idx, "school", v)} />
+              <Field label="DEGREE" value={e.degree || ""} onChange={(v) => updateEdu(idx, "degree", v)} />
+              <Field label="FIELD" value={e.field || ""} onChange={(v) => updateEdu(idx, "field", v)} />
+              <Field label="YEAR" value={String(e.year || "")} onChange={(v) => updateEdu(idx, "year", v)} />
+              <TouchableOpacity onPress={() => removeEdu(idx)} style={styles.removeBtn}>
+                <Text style={styles.removeText}>REMOVE</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
+        </Section>
+
+        <Section title="EXPERIENCE" right={
+          <TouchableOpacity onPress={addExperience} testID="add-experience">
+            <Ionicons name="add-circle" size={24} color={colors.primary} />
+          </TouchableOpacity>
+        }>
+          {(profile.experience || []).map((e: any, idx: number) => (
+            <View key={idx} style={styles.subCard}>
+              <Field label="TITLE" value={e.title || ""} onChange={(v) => updateExp(idx, "title", v)} />
+              <Field label="AGENCY / EMPLOYER" value={e.agency || ""} onChange={(v) => updateExp(idx, "agency", v)} />
+              <Field label="YEARS (e.g., 2018-2024)" value={e.years || ""} onChange={(v) => updateExp(idx, "years", v)} />
+              <Field label="ACHIEVEMENTS" value={e.bullets || ""} onChange={(v) => updateExp(idx, "bullets", v)} multiline />
+              <TouchableOpacity onPress={() => removeExp(idx)} style={styles.removeBtn}>
+                <Text style={styles.removeText}>REMOVE</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
+        </Section>
+
+        <TouchableOpacity
+          testID="save-profile-button"
+          style={styles.saveBtn}
+          onPress={save}
+          disabled={saving}
+          activeOpacity={0.85}
+        >
+          {saving ? <ActivityIndicator color={colors.textInverse} /> : <Text style={styles.saveText}>SAVE PROFILE</Text>}
+        </TouchableOpacity>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const Section = ({ title, right, children }: any) => (
+  <View style={styles.section}>
+    <View style={styles.sectionHeader}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      {right}
+    </View>
+    <View style={{ gap: spacing.sm }}>{children}</View>
+  </View>
+);
+
+const Field = ({ label, value, onChange, multiline, testID }: any) => (
+  <View>
+    <Text style={styles.label}>{label}</Text>
+    <TextInput
+      testID={testID}
+      style={[styles.input, multiline && { minHeight: 80, textAlignVertical: "top" }]}
+      value={value}
+      onChangeText={onChange}
+      placeholderTextColor={colors.textSecondary}
+      multiline={multiline}
+    />
+  </View>
+);
+
+const styles = StyleSheet.create({
+  loading: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
+  userBar: {
+    flexDirection: "row",
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    alignItems: "center",
+  },
+  userName: { color: colors.textPrimary, fontSize: 18, fontWeight: "900" },
+  userEmail: { color: colors.textSecondary, fontSize: 13, marginTop: 2 },
+  adminBadge: {
+    flexDirection: "row",
+    backgroundColor: colors.primary,
+    alignSelf: "flex-start",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+    gap: 4,
+    marginTop: 6,
+    alignItems: "center",
+  },
+  adminBadgeText: { color: colors.textInverse, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  logoutBtn: {
+    width: 44, height: 44, alignItems: "center", justifyContent: "center",
+    backgroundColor: colors.surfaceElevated, borderColor: colors.border, borderWidth: 1, borderRadius: radius.sm,
+  },
+  section: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.sm },
+  sectionTitle: { color: colors.primary, fontSize: 12, fontWeight: "900", letterSpacing: 1.5 },
+  label: { color: colors.textSecondary, fontSize: 10, letterSpacing: 1.5, fontWeight: "700", marginBottom: 4 },
+  input: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radius.sm,
+    color: colors.textPrimary,
+    padding: 12,
+    fontSize: 14,
+  },
+  subCard: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderWidth: 1,
+    padding: spacing.sm,
+    borderRadius: radius.sm,
+    gap: 6,
+  },
+  removeBtn: { alignSelf: "flex-end", padding: 6 },
+  removeText: { color: colors.danger, fontSize: 11, fontWeight: "700", letterSpacing: 1 },
+  saveBtn: {
+    backgroundColor: colors.primary,
+    paddingVertical: 16,
+    borderRadius: radius.sm,
+    alignItems: "center",
+    marginTop: spacing.md,
+  },
+  saveText: { color: colors.textInverse, fontWeight: "900", letterSpacing: 2 },
+});

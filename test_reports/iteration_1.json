@@ -1,0 +1,46 @@
+{
+  "summary": "Backend pytest suite (31 tests) covering auth, jobs, profile, documents (incl. Gemini AI scan), and AI resume/cover-letter generation. 30/31 PASSED (96.7%). All requested feature checks pass: signup/login/me with JWT, admin role, 12 seeded jobs all >=100k salary_min, profile auto-create + skill merge from Gemini scan, document upload/list/delete, /ai/generate-resume returns markdown+html with ats_score in [60,99], /ai/generate-cover-letter, user-scoped list/update/delete on generated docs, 401 without bearer, 403 for non-admin on POST/PUT/DELETE /api/jobs. One real bug discovered in PUT /api/jobs/{id}.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "PUT /api/jobs/{job_id}",
+        "issue": "When the request payload omits `posted_at` (or sends null), the handler does `payload.model_dump()` which contains `posted_at: None` and writes it to the document via $set. The subsequent JobOut(**job) validation fails because JobOut.posted_at is required str -> 500 Internal Server Error. Worse: this PERMANENTLY corrupts the job in the DB so every later GET /api/jobs and GET /api/jobs/{id} returns 500 until DB is repaired. The frontend likely won't always include posted_at, making this very high-impact.",
+        "priority": "CRITICAL"
+      }
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/conftest.py",
+    "/app/backend/tests/test_backend_api.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "Fix PUT /api/jobs/{job_id} in /app/backend/server.py update_job(): exclude None values when building $set. Recommended: `update = {k: v for k, v in payload.model_dump().items() if v is not None}`. Also consider making JobCreate.posted_at default to existing value (load existing, merge), and/or harden JobOut by making posted_at Optional[str] with default empty string to prevent retrieval failures on legacy/corrupted docs.",
+    "Optionally add a startup data-repair pass that fills missing/null posted_at with created_at to recover from any already-corrupted documents in production.",
+    "Note that I had to repair MongoDB once during testing because the bug had nulled out posted_at on a seed job (db.jobs.updateMany({posted_at: null}, {$set: {posted_at: <iso now>}}))."
+  ],
+  "critical_code_review_comments": [
+    "server.py is ~838 lines; consider splitting routes into modules (auth, jobs, documents, ai) for maintainability.",
+    "update_job and update_generated use raw model_dump() / dict payload without None-filtering, leading to destructive partial updates.",
+    "render_resume_html uses regex-based markdown -> HTML which is fragile; consider using `markdown` library.",
+    "scan_document temp files are deleted via os.unlink in finally, but if AI call hangs the temp file persists - acceptable for now.",
+    "ats_score in generate_cover_letter is hard-coded to 90 (consider keyword overlap heuristic like resume)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/conftest.py (created)",
+    "/app/backend/tests/test_backend_api.py (created)"
+  ],
+  "success_rate": {"backend": "96.7% (30/31)", "frontend": "not tested"},
+  "seed_data_creation": "Tests create transient TEST_ users and a TEST_transcript.txt document; resume/cover-letter generated and deleted within the suite. One throwaway TEST job is created/deleted per update test. Admin user and 12 seed jobs are pre-seeded by backend on startup.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Pytest fixtures are session-scoped. user_token fixture creates a fresh TEST_ user each run; admin uses admin@publicsafety.app/Admin@2026. Tests rely on EXPO_PUBLIC_BACKEND_URL from frontend/.env. AI scan + AI resume calls take 10-30s each (timeouts set to 90-120s). Note: backend uvicorn watches /app/backend/, so creating files in /app/backend/tests/ triggers reloads; for stable runs wait ~5s after file edits before invoking pytest.",
+  "rca_of_issue": "ROOT CAUSE for PUT /api/jobs bug: in server.py update_job(), `update = payload.model_dump()` produces a dict with EVERY field of JobCreate, including `posted_at` which is Optional[str]=None. The full dict is written to MongoDB via $set, overwriting the previously-stored posted_at with null. Then `JobOut(**job)` requires posted_at: str and raises ValidationError -> 500. REPRODUCTION: 1) login as admin, 2) PUT /api/jobs/{any_id} with a valid JobCreate body that does NOT include posted_at -> 500. 3) Subsequently GET /api/jobs returns 500 because the corrupted job fails JobOut validation in the list comprehension. MITIGATION: filter None from update dict (`{k:v for k,v in payload.model_dump().items() if v is not None}`), and/or make JobOut.posted_at Optional[str] = '' to be defensive."
+}

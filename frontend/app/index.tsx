@@ -1,16 +1,25 @@
-import { Text, View, StyleSheet, Image } from "react-native";
-
-const EXPO_PUBLIC_BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+import { useEffect } from "react";
+import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
+import { useRouter } from "expo-router";
+import { useAuth } from "../src/auth";
+import { colors } from "../src/theme";
 
 export default function Index() {
-  console.log(EXPO_PUBLIC_BACKEND_URL, "EXPO_PUBLIC_BACKEND_URL");
+  const { user, loading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!loading) {
+      if (user) router.replace("/(tabs)/jobs");
+      else router.replace("/(auth)/login");
+    }
+  }, [user, loading]);
 
   return (
-    <View style={styles.container}>
-      <Image
-        source={require("../assets/images/app-image.png")}
-        style={styles.image}
-      />
+    <View style={styles.container} testID="splash-screen">
+      <Text style={styles.title}>SHIELD<Text style={{ color: colors.primary }}>.</Text>WORK</Text>
+      <Text style={styles.subtitle}>PUBLIC SAFETY CAREERS</Text>
+      <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
     </View>
   );
 }
@@ -18,13 +27,21 @@ export default function Index() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#0c0c0c",
+    backgroundColor: colors.background,
     alignItems: "center",
     justifyContent: "center",
   },
-  image: {
-    width: "100%",
-    height: "100%",
-    resizeMode: "contain",
+  title: {
+    color: colors.textPrimary,
+    fontSize: 36,
+    fontWeight: "900",
+    letterSpacing: 2,
+  },
+  subtitle: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: "600",
+    letterSpacing: 4,
+    marginTop: 8,
   },
 });
