@@ -40,7 +40,7 @@ SUBSCRIPTION_PLANS = {
 }
 FREE_GENERATION_LIMIT = 3
 
-client = AsyncIOMotorClient(mongo_url)
+client = AsyncIOMotorClient(mongo_url, serverSelectionTimeoutMS=10000, connectTimeoutMS=10000)
 db = client[DB_NAME]
 
 app = FastAPI(title="Public Safety Job Finder API")
@@ -784,6 +784,21 @@ async def root():
     return {"message": "Public Safety Job Finder API"}
 
 
+@api_router.get("/health")
+async def api_health():
+    return {"status": "ok"}
+
+
+@app.get("/health")
+async def health_root():
+    return {"status": "ok"}
+
+
+@app.get("/healthz")
+async def healthz_root():
+    return {"status": "ok"}
+
+
 @api_router.get("/privacy", response_class=HTMLResponse)
 async def privacy_page():
     path = ROOT_DIR / "privacy-policy.html"
@@ -927,41 +942,48 @@ SEED_JOBS = [
 
 @app.on_event("startup")
 async def on_startup():
-    # Seed admin
-    admin = await db.users.find_one({"email": ADMIN_EMAIL.lower()})
-    if not admin:
-        user_id = str(uuid.uuid4())
-        admin_doc = {
-            "id": user_id,
-            "email": ADMIN_EMAIL.lower(),
-            "full_name": "Admin Owner",
-            "password_hash": hash_password(ADMIN_PASSWORD),
-            "is_admin": True,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-        await db.users.insert_one(admin_doc)
-        await db.profiles.insert_one(Profile(user_id=user_id, full_name="Admin Owner").model_dump())
-        logger.info(f"Seeded admin user: {ADMIN_EMAIL}")
-    else:
-        # Make sure admin flag stays true
-        await db.users.update_one(
-            {"email": ADMIN_EMAIL.lower()},
-            {"$set": {"is_admin": True}},
-        )
-
-    # Seed jobs if empty
-    count = await db.jobs.count_documents({})
-    if count == 0:
-        now = datetime.now(timezone.utc).isoformat()
-        for j in SEED_JOBS:
-            doc = {
-                "id": str(uuid.uuid4()),
-                **j,
-                "posted_at": now,
-                "created_at": now,
+    try:
+        # Seed admin
+        admin = await db.users.find_one({"email": ADMIN_EMAIL.lower()})
+        if not admin:
+            user_id = str(uuid.uuid4())
+            admin_doc = {
+                "id": user_id,
+                "email": ADMIN_EMAIL.lower(),
+                "full_name": "Admin Owner",
+                "password_hash": hash_password(ADMIN_PASSWORD),
+                "is_admin": True,
+                "is_premium": False,
+                "generation_count": 0,
+                "created_at": datetime.now(timezone.utc).isoformat(),
             }
-            await db.jobs.insert_one(doc)
-        logger.info(f"Seeded {len(SEED_JOBS)} sample jobs")
+            await db.users.insert_one(admin_doc)
+            await db.profiles.insert_one(Profile(user_id=user_id, full_name="Admin Owner").model_dump())
+            logger.info(f"Seeded admin user: {ADMIN_EMAIL}")
+        else:
+            # Make sure admin flag stays true
+            await db.users.update_one(
+                {"email": ADMIN_EMAIL.lower()},
+                {"$set": {"is_admin": True}},
+            )
+
+        # Seed jobs if empty
+        count = await db.jobs.count_documents({})
+        if count == 0:
+            now = datetime.now(timezone.utc).isoformat()
+            for j in SEED_JOBS:
+                doc = {
+                    "id": str(uuid.uuid4()),
+                    **j,
+                    "posted_at": now,
+                    "created_at": now,
+                }
+                await db.jobs.insert_one(doc)
+            logger.info(f"Seeded {len(SEED_JOBS)} sample jobs")
+    except Exception as e:
+        # Never block startup if Atlas is briefly unavailable —
+        # endpoints will still serve requests; seed runs on first DB hit.
+        logger.warning(f"Startup seed deferred: {e}")
 
 
 # Mount router and CORS
