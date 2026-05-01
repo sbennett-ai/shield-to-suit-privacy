@@ -1,5 +1,43 @@
 # Future Feature Ideas — Shield To Suit
 
+## 🎯 BIG VISION: $50M ANNUAL REVENUE TARGET
+
+User's stated goal: Make Shield To Suit a $50M/year app.
+
+### The $50M Revenue Stack
+| Stream | Amount | What It Takes |
+|---|---|---|
+| User subscriptions | $12M | 200K paying users × $5/mo (need 2M total users) |
+| Agency listings | $30M | 5,000 agencies × $500/mo (10% of US market) |
+| Academy affiliates | $5M | 100K signups × $50 commission |
+| Coaching marketplace | $3M | 600K sessions × $5 take rate |
+| **TOTAL** | **$50M+** | |
+
+### 7-Year Roadmap to $50M
+- Year 1: $50K rev, 5K users, bootstrap
+- Year 2: $400K rev, 25K users, $200K angel
+- Year 3: $2M rev, 100K users, $2M seed
+- Year 4: $8M rev, 400K users, $10M Series A
+- Year 5: $20M rev, 1M users, $30M Series B
+- Year 6: $35M rev, 1.8M users, profitable
+- Year 7: $50M+ rev, 2M users, IPO or $500M+ acquisition
+
+### 5 Strategic Moves to Unlock $50M
+1. **Expand beyond public safety** to private security, military transition, federal contractors, cybersecurity, insurance investigation, corporate compliance (10M users instead of 3M)
+2. **Network effects** — agencies + users + coaches each amplify the others
+3. **International expansion** — Canada, UK, Australia, EU (Year 4+)
+4. **AI moat features** — career path prediction, salary negotiation AI, mock interviews, auto-apply, instant job alerts
+5. **Brand becomes movement** — merch, awards, podcasts, academy sponsorships
+
+### What to Do FIRST (don't skip ahead)
+1. Build live job crawler
+2. Launch on Reddit + TikTok → 100 users
+3. Sell first $49 agency listing
+4. Get to $5K/mo recurring revenue
+5. Then raise angel money
+
+---
+
 ## 🎯 Core Mission Statement (User's Vision)
 
 > "Make an app cheap, excellent, better than all others, that lets ME make money from it. Cheap for everyone else, popular, and cheap for me but runs like a well oiled machine. People without a job need help — paying monthly with no job offers is stupid and counter-productive."
