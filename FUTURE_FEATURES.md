@@ -1,6 +1,80 @@
 # Future Feature Ideas — Shield To Suit
 
-## 1. Live Job Crawler (HIGH PRIORITY)
+## 🎯 Core Mission Statement (User's Vision)
+
+> "Make an app cheap, excellent, better than all others, that lets ME make money from it. Cheap for everyone else, popular, and cheap for me but runs like a well oiled machine. People without a job need help — paying monthly with no job offers is stupid and counter-productive."
+
+**Translation to product strategy:**
+- Job seekers pay $0–$5 (mostly free)
+- Owner makes real revenue
+- Operating costs stay under $20/month
+- Quality > LinkedIn, Indeed, ZipRecruiter
+
+---
+
+## 💰 SMARTER Monetization Model (Job Seekers Stay Mostly Free)
+
+The big insight: **don't make broke job seekers pay**. Charge the people with money — agencies, academies, recruiters.
+
+### Revenue Stream 1: Employer / Agency Side (BIGGEST OPPORTUNITY)
+- **Free job listing** (basic) for any agency
+- **$49/month "Featured Listing"** — agency's job pinned to top, gets ✨ Featured badge
+- **$99/month "Premium Recruiter"** — see who applied, message candidates, urgent boost
+- This is how Indeed makes 90% of its revenue — it's just hidden from users
+
+### Revenue Stream 2: Affiliate Partnerships (passive income)
+- Partner with police academies, EMT training programs, FLETC prep courses
+- When user clicks "Get certified" → owner gets $20–$100 commission per signup
+- Examples: ADAMSON (POST), MEDIC training programs, CompTIA Security+ for federal cyber roles
+
+### Revenue Stream 3: Tiny User-Side Costs (only for HIGH-value AI features)
+- Browse jobs: **FREE** (always)
+- Apply to jobs: **FREE** (always)
+- Manual edits: **FREE** (always)
+- 3 AI resume + 3 cover letter generations: **FREE**
+- Beyond that: **$0.99 per AI generation** OR **$3.99/mo unlimited** (cheaper than competitors)
+
+### Revenue Stream 4: Career Coaching Marketplace (high-margin)
+- Retired LE/Fire officers list themselves as career coaches in-app
+- 30-min mock interview sessions: $25
+- Owner takes 20% commission ($5/session)
+- Coaches make money, users get real expertise, owner profits
+
+### Revenue Stream 5: "Power User" Add-ons (one-time micro purchases)
+- Salary negotiation AI playbook: $2.99 one-time
+- Federal application masterclass (PDF + AI): $4.99 one-time
+- Background check prep guide: $1.99 one-time
+
+---
+
+## 📊 Realistic Year-1 Revenue Forecast
+
+Assume 5,000 downloads year 1 (modest):
+- 100 users buy 1+ AI generations beyond free → ~$300
+- 20 agencies post Featured listings → ~$1,000/mo × 12 = $12,000
+- 500 users buy a one-time add-on → $1,500
+- Affiliate clicks (1% of users sign up for academy) → ~$2,000
+
+**Estimated Year 1: $15,000–$20,000**
+**Operating costs: ~$150–$500**
+**Net profit: $14,500+**
+
+---
+
+## 🛠️ Cost-Optimization Plan (Keep Owner's Costs LOW)
+
+| Service | Current | Optimized |
+|---|---|---|
+| Backend hosting | $10/mo Emergent | $0 Railway free tier (after migration) |
+| Database | Free Atlas tier | Free Atlas tier (same) |
+| AI calls | Emergent universal key | Same — no change |
+| Job APIs | n/a | USAJobs.gov (FREE) + Adzuna free tier |
+| Domain (optional) | none | $12/year if desired |
+| **TOTAL** | $10–15/mo | **$0–$2/mo** |
+
+---
+
+## 1. Live Job Crawler (HIGH PRIORITY — Next Session)
 **Goal:** App searches the internet for ALL $100K+ jobs (any field) where user's law enforcement / fire credentials would qualify.
 
 Add:
@@ -10,24 +84,7 @@ Add:
 - "Find Me Jobs" button on profile screen
 - Match % score on each job card
 
-## 2. Monetization Tweak
-**Current pricing model:**
-- App: Free
-- 3 free lifetime AI generations
-- After 3: Premium subscription $4.99/month for unlimited
-
-**User's intended model (clarify next session):**
-- App: Free ✅
-- Manual editing of resumes/cover letters: Free ✅ (already)
-- AI customization: Pay-per-use after 3 free generations
-  - Question to clarify: Is "3 free" lifetime total, OR 3 per resume, OR 3 per job application?
-- Possibly switch from monthly subscription to per-document purchase model:
-  - First 3 AI generations free
-  - Each subsequent generation: $1.99 (or similar one-time charge)
-  - OR: Premium pass $4.99/mo for unlimited (current model)
-  - Or: Keep both options — let user choose pay-per-use vs subscription
-
-## 3. Other Ideas to Consider
+## 2. Other Ideas to Consider
 - "Promote my profile" — premium users get profile featured to recruiters
 - Resume templates (chose layout/style)
 - Cover letter templates (formal, energetic, federal, etc.)
@@ -35,3 +92,6 @@ Add:
 - Salary negotiation AI helper
 - Track applications (which jobs applied to, status, follow-ups)
 - Push notifications for new matching jobs
+- Veteran-specific job board (high-paying gov contracts, security roles)
+- "Hot Jobs This Week" weekly digest email (drives re-engagement)
+
