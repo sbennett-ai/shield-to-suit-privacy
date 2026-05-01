@@ -6,6 +6,9 @@ type User = {
   email: string;
   full_name: string;
   is_admin: boolean;
+  is_premium: boolean;
+  generation_count: number;
+  free_generations_left: number;
   created_at: string;
 };
 
@@ -15,6 +18,7 @@ type AuthCtx = {
   signup: (email: string, password: string, full_name: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
 };
 
 const Ctx = createContext<AuthCtx>({} as AuthCtx);
@@ -62,7 +66,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   };
 
-  return <Ctx.Provider value={{ user, loading, signup, login, logout }}>{children}</Ctx.Provider>;
+  const refreshUser = async () => {
+    try {
+      const me = await api.get("/auth/me");
+      setUser(me.data);
+      await setStoredUser(me.data);
+    } catch {
+      // ignore
+    }
+  };
+
+  return <Ctx.Provider value={{ user, loading, signup, login, logout, refreshUser }}>{children}</Ctx.Provider>;
 }
 
 export const useAuth = () => useContext(Ctx);

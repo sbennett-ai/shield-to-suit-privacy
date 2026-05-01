@@ -16,10 +16,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { colors, spacing, radius } from "../../src/theme";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
+import Paywall from "../../src/Paywall";
 
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const router = useRouter();
+  const [showPaywall, setShowPaywall] = useState(false);
   const [profile, setProfile] = useState<any>({
     full_name: "", phone: "", address: "", headline: "", summary: "",
     skills: [], education: [], experience: [], certifications: [], linkedin: "",
@@ -144,6 +146,25 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </View>
 
+        <View style={styles.subBox}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.subLabel}>SUBSCRIPTION</Text>
+            <Text style={styles.subValue}>
+              {user?.is_premium ? "PREMIUM • UNLIMITED" : `FREE • ${user?.free_generations_left ?? 3} AI generations left`}
+            </Text>
+          </View>
+          {!user?.is_premium && (
+            <TouchableOpacity
+              testID="upgrade-from-profile"
+              style={styles.upgradeBtn}
+              onPress={() => setShowPaywall(true)}
+            >
+              <Ionicons name="flash" size={14} color={colors.textInverse} />
+              <Text style={styles.upgradeText}>UPGRADE</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
         <Section title="PERSONAL INFO">
           <Field label="FULL NAME" testID="profile-name" value={profile.full_name} onChange={(v) => setProfile({ ...profile, full_name: v })} />
           <Field label="HEADLINE (e.g., 8-yr Patrol Sergeant)" testID="profile-headline" value={profile.headline} onChange={(v) => setProfile({ ...profile, headline: v })} />
@@ -223,6 +244,7 @@ export default function ProfileScreen() {
           {saving ? <ActivityIndicator color={colors.textInverse} /> : <Text style={styles.saveText}>SAVE PROFILE</Text>}
         </TouchableOpacity>
       </ScrollView>
+      <Paywall visible={showPaywall} onClose={() => setShowPaywall(false)} />
     </KeyboardAvoidingView>
   );
 }
@@ -317,4 +339,26 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
   },
   saveText: { color: colors.textInverse, fontWeight: "900", letterSpacing: 2 },
+  subBox: {
+    flexDirection: "row",
+    backgroundColor: colors.surface,
+    borderColor: colors.primary,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    alignItems: "center",
+    gap: 12,
+  },
+  subLabel: { color: colors.textSecondary, fontSize: 10, letterSpacing: 2, fontWeight: "700" },
+  subValue: { color: colors.textPrimary, fontSize: 14, fontWeight: "800", marginTop: 4 },
+  upgradeBtn: {
+    backgroundColor: colors.primary,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: radius.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  upgradeText: { color: colors.textInverse, fontSize: 11, fontWeight: "900", letterSpacing: 1.5 },
 });

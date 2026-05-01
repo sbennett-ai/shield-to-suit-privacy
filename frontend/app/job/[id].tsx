@@ -19,6 +19,7 @@ import * as Haptics from "expo-haptics";
 import { colors, spacing, radius, categoryColor } from "../../src/theme";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
+import Paywall from "../../src/Paywall";
 
 type Job = any;
 
@@ -32,6 +33,8 @@ export default function JobDetail() {
   const [editMode, setEditMode] = useState(false);
   const [edited, setEdited] = useState<any>({});
   const [reqsInput, setReqsInput] = useState("");
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [paywallReason, setPaywallReason] = useState("");
 
   const load = async () => {
     try {
@@ -50,6 +53,11 @@ export default function JobDetail() {
   useEffect(() => { load(); }, [id]);
 
   const generate = async (type: "resume" | "cover_letter") => {
+    if (!user?.is_premium && (user?.free_generations_left ?? 0) <= 0) {
+      setPaywallReason("You've used all 3 free AI generations. Upgrade to Premium for unlimited resumes & cover letters.");
+      setShowPaywall(true);
+      return;
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setGenerating(type);
     try {
@@ -58,7 +66,12 @@ export default function JobDetail() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.push(`/generated/${res.data.id}`);
     } catch (e: any) {
-      Alert.alert("Generation failed", e?.response?.data?.detail || "AI is busy. Try again.");
+      if (e?.response?.status === 402) {
+        setPaywallReason(e?.response?.data?.detail || "Free limit reached.");
+        setShowPaywall(true);
+      } else {
+        Alert.alert("Generation failed", e?.response?.data?.detail || "AI is busy. Try again.");
+      }
     } finally {
       setGenerating(null);
     }
@@ -233,6 +246,7 @@ export default function JobDetail() {
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
+      <Paywall visible={showPaywall} onClose={() => setShowPaywall(false)} reason={paywallReason} />
     </View>
   );
 }

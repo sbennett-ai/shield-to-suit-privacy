@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, status
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, status, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
@@ -16,6 +16,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 
 from emergentintegrations.llm.chat import LlmChat, UserMessage, FileContentWithMimeType
+from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionRequest
 
 
 ROOT_DIR = Path(__file__).parent
@@ -29,7 +30,14 @@ JWT_ALGORITHM = os.environ.get('JWT_ALGORITHM', 'HS256')
 EMERGENT_LLM_KEY = os.environ['EMERGENT_LLM_KEY']
 ADMIN_EMAIL = os.environ['ADMIN_EMAIL']
 ADMIN_PASSWORD = os.environ['ADMIN_PASSWORD']
+STRIPE_API_KEY = os.environ['STRIPE_API_KEY']
 JWT_EXP_HOURS = 24 * 30
+
+# Subscription plans (server-defined, never trust frontend amounts)
+SUBSCRIPTION_PLANS = {
+    "premium_monthly": {"amount": 4.99, "currency": "usd", "name": "Premium Monthly"},
+}
+FREE_GENERATION_LIMIT = 3
 
 client = AsyncIOMotorClient(mongo_url)
 db = client[DB_NAME]
@@ -60,6 +68,9 @@ class UserOut(BaseModel):
     email: str
     full_name: str
     is_admin: bool
+    is_premium: bool = False
+    generation_count: int = 0
+    free_generations_left: int = 3
     created_at: str
 
 
@@ -202,11 +213,16 @@ async def get_current_user(creds: HTTPAuthorizationCredentials = Depends(securit
 
 
 def to_user_out(user: dict) -> UserOut:
+    is_premium = user.get("is_premium", False)
+    gen_count = user.get("generation_count", 0)
     return UserOut(
         id=user["id"],
         email=user["email"],
         full_name=user["full_name"],
         is_admin=user.get("is_admin", False),
+        is_premium=is_premium,
+        generation_count=gen_count,
+        free_generations_left=max(0, FREE_GENERATION_LIMIT - gen_count) if not is_premium else 9999,
         created_at=user["created_at"],
     )
 
@@ -224,6 +240,8 @@ async def signup(payload: UserSignup):
         "full_name": payload.full_name,
         "password_hash": hash_password(payload.password),
         "is_admin": False,
+        "is_premium": False,
+        "generation_count": 0,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.users.insert_one(user_doc)
@@ -501,6 +519,8 @@ async def generate_with_gemini(system_prompt: str, user_prompt: str, session: st
 
 @api_router.post("/ai/generate-resume", response_model=GeneratedDocOut)
 async def generate_resume(payload: TailorRequest, user: dict = Depends(get_current_user)):
+    if not user.get("is_premium") and user.get("generation_count", 0) >= FREE_GENERATION_LIMIT:
+        raise HTTPException(status_code=402, detail="Free limit reached. Upgrade to Premium for unlimited generations.")
     job = await db.jobs.find_one({"id": payload.job_id}, {"_id": 0})
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -562,11 +582,14 @@ Generate a tailored resume optimized for the ATS used by this employer. Mirror t
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.generated_docs.insert_one(out)
+    await db.users.update_one({"id": user["id"]}, {"$inc": {"generation_count": 1}})
     return GeneratedDocOut(**out)
 
 
 @api_router.post("/ai/generate-cover-letter", response_model=GeneratedDocOut)
 async def generate_cover_letter(payload: TailorRequest, user: dict = Depends(get_current_user)):
+    if not user.get("is_premium") and user.get("generation_count", 0) >= FREE_GENERATION_LIMIT:
+        raise HTTPException(status_code=402, detail="Free limit reached. Upgrade to Premium for unlimited generations.")
     job = await db.jobs.find_one({"id": payload.job_id}, {"_id": 0})
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -609,6 +632,7 @@ Write a tailored cover letter (markdown). Address it to the {job['agency']} hiri
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.generated_docs.insert_one(out)
+    await db.users.update_one({"id": user["id"]}, {"$inc": {"generation_count": 1}})
     return GeneratedDocOut(**out)
 
 
@@ -649,6 +673,108 @@ async def delete_generated(doc_id: str, user: dict = Depends(get_current_user)):
     if res.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Document not found")
     return {"deleted": True}
+
+
+# ---------------------- STRIPE PAYMENTS ----------------------
+class CheckoutCreateRequest(BaseModel):
+    package_id: str
+    origin_url: str
+
+
+@api_router.post("/payments/checkout")
+async def create_checkout(payload: CheckoutCreateRequest, http_request: Request, user: dict = Depends(get_current_user)):
+    if payload.package_id not in SUBSCRIPTION_PLANS:
+        raise HTTPException(status_code=400, detail="Invalid package")
+    plan = SUBSCRIPTION_PLANS[payload.package_id]
+    host_url = str(http_request.base_url).rstrip("/")
+    webhook_url = f"{host_url}/api/webhook/stripe"
+    stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=webhook_url)
+    origin = payload.origin_url.rstrip("/")
+    success_url = f"{origin}/payment-success?session_id={{CHECKOUT_SESSION_ID}}"
+    cancel_url = f"{origin}/payment-cancel"
+    req = CheckoutSessionRequest(
+        amount=float(plan["amount"]),
+        currency=plan["currency"],
+        success_url=success_url,
+        cancel_url=cancel_url,
+        metadata={
+            "user_id": user["id"],
+            "user_email": user["email"],
+            "package_id": payload.package_id,
+        },
+    )
+    session = await stripe.create_checkout_session(req)
+    await db.payment_transactions.insert_one({
+        "id": str(uuid.uuid4()),
+        "session_id": session.session_id,
+        "user_id": user["id"],
+        "user_email": user["email"],
+        "package_id": payload.package_id,
+        "amount": plan["amount"],
+        "currency": plan["currency"],
+        "payment_status": "initiated",
+        "status": "open",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return {"url": session.url, "session_id": session.session_id}
+
+
+@api_router.get("/payments/status/{session_id}")
+async def payment_status(session_id: str, http_request: Request, user: dict = Depends(get_current_user)):
+    txn = await db.payment_transactions.find_one({"session_id": session_id, "user_id": user["id"]}, {"_id": 0})
+    if not txn:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    # If already completed, return cached status
+    if txn["payment_status"] == "paid":
+        return {"payment_status": "paid", "status": "complete", "is_premium": True}
+
+    host_url = str(http_request.base_url).rstrip("/")
+    webhook_url = f"{host_url}/api/webhook/stripe"
+    stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=webhook_url)
+    status = await stripe.get_checkout_status(session_id)
+
+    # Update txn record
+    await db.payment_transactions.update_one(
+        {"session_id": session_id},
+        {"$set": {"payment_status": status.payment_status, "status": status.status}},
+    )
+    # If newly paid and not yet processed, upgrade user
+    if status.payment_status == "paid" and txn["payment_status"] != "paid":
+        await db.users.update_one({"id": user["id"]}, {"$set": {"is_premium": True}})
+        logger.info(f"User {user['email']} upgraded to Premium")
+
+    fresh_user = await db.users.find_one({"id": user["id"]}, {"_id": 0})
+    return {
+        "payment_status": status.payment_status,
+        "status": status.status,
+        "is_premium": fresh_user.get("is_premium", False),
+    }
+
+
+@api_router.post("/webhook/stripe")
+async def stripe_webhook(request: Request):
+    body = await request.body()
+    sig = request.headers.get("Stripe-Signature", "")
+    host_url = str(request.base_url).rstrip("/")
+    webhook_url = f"{host_url}/api/webhook/stripe"
+    stripe = StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=webhook_url)
+    try:
+        evt = await stripe.handle_webhook(body, sig)
+    except Exception as e:
+        logger.exception(f"webhook err: {e}")
+        return {"received": False}
+    txn = await db.payment_transactions.find_one({"session_id": evt.session_id}, {"_id": 0})
+    if not txn:
+        return {"received": True}
+    if evt.payment_status == "paid" and txn["payment_status"] != "paid":
+        await db.payment_transactions.update_one(
+            {"session_id": evt.session_id},
+            {"$set": {"payment_status": "paid", "status": "complete"}},
+        )
+        await db.users.update_one({"id": txn["user_id"]}, {"$set": {"is_premium": True}})
+        logger.info(f"User {txn['user_email']} upgraded via webhook")
+    return {"received": True}
 
 
 # ---------------------- ROOT ----------------------
