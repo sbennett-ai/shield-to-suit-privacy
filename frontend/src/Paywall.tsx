@@ -29,9 +29,10 @@ export default function Paywall({ visible, onClose, reason }: Props) {
   const upgrade = async () => {
     setLoading(true);
     try {
+      const origin = process.env.EXPO_PUBLIC_BACKEND_URL || "https://shieldtosuit.app";
       const res = await api.post("/payments/checkout", {
         package_id: "premium_monthly",
-        origin_url: "https://shieldtosuit.app",
+        origin_url: origin,
       });
       const result = await WebBrowser.openBrowserAsync(res.data.url);
       // After browser closes, poll for status
