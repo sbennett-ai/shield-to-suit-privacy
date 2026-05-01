@@ -45,8 +45,8 @@ export default function Login() {
       >
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.brand}>
-            <Ionicons name="shield-checkmark" size={48} color={colors.primary} />
-            <Text style={styles.title}>SHIELD<Text style={{ color: colors.primary }}>.</Text>WORK</Text>
+            <Ionicons name="shield-checkmark" size={56} color={colors.primary} />
+            <Text style={styles.title}>SHIELD<Text style={{ color: colors.primary }}> </Text>TO SUIT</Text>
             <Text style={styles.subtitle}>SECURE TERMINAL ACCESS</Text>
           </View>
 

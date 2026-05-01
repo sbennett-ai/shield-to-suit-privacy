@@ -17,7 +17,7 @@ export default function Index() {
 
   return (
     <View style={styles.container} testID="splash-screen">
-      <Text style={styles.title}>SHIELD<Text style={{ color: colors.primary }}>.</Text>WORK</Text>
+      <Text style={styles.title}>SHIELD<Text style={{ color: colors.primary }}> </Text>TO SUIT</Text>
       <Text style={styles.subtitle}>PUBLIC SAFETY CAREERS</Text>
       <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
     </View>

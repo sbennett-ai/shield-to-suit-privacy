@@ -446,7 +446,7 @@ async def create_job(payload: JobCreate, user: dict = Depends(get_current_user))
 async def update_job(job_id: str, payload: JobCreate, user: dict = Depends(get_current_user)):
     if not user.get("is_admin"):
         raise HTTPException(status_code=403, detail="Admins only")
-    update = payload.model_dump()
+    update = {k: v for k, v in payload.model_dump().items() if v is not None}
     res = await db.jobs.update_one({"id": job_id}, {"$set": update})
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail="Job not found")

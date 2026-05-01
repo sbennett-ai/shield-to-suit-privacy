@@ -11,7 +11,7 @@ import {
 import { useRouter, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { colors, spacing, radius } from "../../src/theme";
+import { colors, spacing, radius, categoryColor } from "../../src/theme";
 import { api } from "../../src/api";
 
 type Job = {
@@ -99,32 +99,40 @@ export default function JobsScreen() {
             tintColor={colors.primary}
           />
         }
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            testID={`job-card-${item.id}`}
-            onPress={() => openJob(item.id)}
-            activeOpacity={0.85}
-            style={styles.card}
-          >
-            <View style={styles.cardHeader}>
-              <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
-              <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
-            </View>
-            <Text style={styles.agency}>{item.agency}</Text>
-            <View style={styles.row}>
-              <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
-              <Text style={styles.meta}>{item.location}</Text>
-            </View>
-            <View style={styles.salaryRow}>
-              <Text style={styles.salary}>
-                ${(item.salary_min / 1000).toFixed(0)}K – ${(item.salary_max / 1000).toFixed(0)}K
-              </Text>
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{item.category.toUpperCase()}</Text>
+        renderItem={({ item }) => {
+          const accent = categoryColor(item.category);
+          const isFire = accent === colors.fire;
+          return (
+            <TouchableOpacity
+              testID={`job-card-${item.id}`}
+              onPress={() => openJob(item.id)}
+              activeOpacity={0.85}
+              style={[styles.card, { borderLeftColor: accent, borderLeftWidth: 4 }]}
+            >
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
+                <Ionicons
+                  name={isFire ? "flame" : "shield-checkmark"}
+                  size={18}
+                  color={accent}
+                />
               </View>
-            </View>
-          </TouchableOpacity>
-        )}
+              <Text style={styles.agency}>{item.agency}</Text>
+              <View style={styles.row}>
+                <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
+                <Text style={styles.meta}>{item.location}</Text>
+              </View>
+              <View style={styles.salaryRow}>
+                <Text style={[styles.salary, { color: accent }]}>
+                  ${(item.salary_min / 1000).toFixed(0)}K – ${(item.salary_max / 1000).toFixed(0)}K
+                </Text>
+                <View style={[styles.badge, { borderColor: accent, backgroundColor: accent + "22" }]}>
+                  <Text style={[styles.badgeText, { color: accent }]}>{item.category.toUpperCase()}</Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+          );
+        }}
         ListEmptyComponent={
           <View style={styles.empty}>
             <Ionicons name="search" size={48} color={colors.textSecondary} />

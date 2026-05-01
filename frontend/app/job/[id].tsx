@@ -16,7 +16,7 @@ import {
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { colors, spacing, radius } from "../../src/theme";
+import { colors, spacing, radius, categoryColor } from "../../src/theme";
 import { api } from "../../src/api";
 import { useAuth } from "../../src/auth";
 
@@ -98,24 +98,32 @@ export default function JobDetail() {
     );
   }
 
+  const accent = categoryColor(job.category);
+  const isFire = accent === colors.fire;
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView contentContainerStyle={styles.scroll} testID="job-detail-screen">
-        <View style={styles.header}>
-          <Text style={styles.title}>{job.title}</Text>
+        <View style={[styles.header, { borderColor: accent, borderTopWidth: 4 }]}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Ionicons name={isFire ? "flame" : "shield-checkmark"} size={22} color={accent} />
+            <Text style={styles.title}>{job.title}</Text>
+          </View>
           <Text style={styles.agency}>{job.agency}</Text>
           <View style={styles.metaRow}>
             <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
             <Text style={styles.meta}>{job.location}</Text>
           </View>
-          <View style={styles.salaryBox}>
+          <View style={[styles.salaryBox, { borderColor: accent }]}>
             <Text style={styles.salaryLabel}>SALARY RANGE</Text>
-            <Text style={styles.salaryValue}>
+            <Text style={[styles.salaryValue, { color: accent }]}>
               ${(job.salary_min / 1000).toFixed(0)}K – ${(job.salary_max / 1000).toFixed(0)}K
             </Text>
           </View>
           <View style={styles.tagRow}>
-            <View style={styles.tag}><Text style={styles.tagText}>{job.category.toUpperCase()}</Text></View>
+            <View style={[styles.tag, { backgroundColor: accent + "22", borderColor: accent }]}>
+              <Text style={[styles.tagText, { color: accent }]}>{job.category.toUpperCase()}</Text>
+            </View>
             <View style={[styles.tag, { backgroundColor: colors.success, borderColor: colors.success }]}>
               <Text style={[styles.tagText, { color: colors.textInverse }]}>$100K+</Text>
             </View>
