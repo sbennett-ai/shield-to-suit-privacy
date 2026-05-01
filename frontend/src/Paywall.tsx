@@ -29,7 +29,12 @@ export default function Paywall({ visible, onClose, reason }: Props) {
   const upgrade = async () => {
     setLoading(true);
     try {
-      const origin = process.env.EXPO_PUBLIC_BACKEND_URL || "https://shieldtosuit.app";
+      const origin = process.env.EXPO_PUBLIC_BACKEND_URL;
+      if (!origin) {
+        Alert.alert("Configuration error", "Backend URL is not set. Contact support.");
+        setLoading(false);
+        return;
+      }
       const res = await api.post("/payments/checkout", {
         package_id: "premium_monthly",
         origin_url: origin,
