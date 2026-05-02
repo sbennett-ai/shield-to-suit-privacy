@@ -44,6 +44,22 @@ export default function RootLayout() {
               name="scan"
               options={{ title: "AI Scan & Improve", presentation: "card" }}
             />
+            <Stack.Screen
+              name="alerts"
+              options={{ title: "Job Alerts", presentation: "card" }}
+            />
+            <Stack.Screen
+              name="compare"
+              options={{ title: "Compare Jobs", presentation: "modal" }}
+            />
+            <Stack.Screen
+              name="interview"
+              options={{ title: "Mock Oral Board", presentation: "card" }}
+            />
+            <Stack.Screen
+              name="referral"
+              options={{ title: "Refer Friends", presentation: "card" }}
+            />
           </Stack>
         </AuthProvider>
       </SafeAreaProvider>

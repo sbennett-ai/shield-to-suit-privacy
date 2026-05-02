@@ -2082,6 +2082,326 @@ async def daily_digest(user: dict = Depends(get_current_user)):
 
 
 
+# ---------------------- JOB ALERTS / SAVED SEARCHES ----------------------
+class JobAlertIn(BaseModel):
+    name: str
+    keywords: Optional[str] = ""
+    location: Optional[str] = ""
+    min_salary: Optional[int] = 100000
+    category: Optional[str] = ""  # e.g., "Federal Law Enforcement", "Fire / EMS", or empty
+    notify_enabled: bool = True
+
+
+@api_router.post("/alerts")
+async def create_alert(payload: JobAlertIn, user: dict = Depends(get_current_user)):
+    alert_id = str(uuid.uuid4())
+    doc = {
+        "id": alert_id,
+        "user_id": user["id"],
+        "name": payload.name.strip()[:80] or "Untitled alert",
+        "keywords": (payload.keywords or "").strip().lower()[:200],
+        "location": (payload.location or "").strip().lower()[:80],
+        "min_salary": max(0, int(payload.min_salary or 0)),
+        "category": (payload.category or "").strip(),
+        "notify_enabled": bool(payload.notify_enabled),
+        "last_seen_job_ids": [],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.job_alerts.insert_one(doc)
+    return {k: v for k, v in doc.items() if k != "_id"}
+
+
+@api_router.get("/alerts")
+async def list_alerts(user: dict = Depends(get_current_user)):
+    cursor = db.job_alerts.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1)
+    alerts = await cursor.to_list(50)
+    # Add a count of new matches since last seen
+    enriched = []
+    for a in alerts:
+        matches = await _alert_matching_jobs(a)
+        new_ids = [j["id"] for j in matches if j["id"] not in a.get("last_seen_job_ids", [])]
+        enriched.append({**a, "match_count": len(matches), "new_count": len(new_ids)})
+    return enriched
+
+
+@api_router.delete("/alerts/{alert_id}")
+async def delete_alert(alert_id: str, user: dict = Depends(get_current_user)):
+    res = await db.job_alerts.delete_one({"id": alert_id, "user_id": user["id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return {"deleted": True}
+
+
+@api_router.put("/alerts/{alert_id}")
+async def update_alert(alert_id: str, payload: JobAlertIn, user: dict = Depends(get_current_user)):
+    res = await db.job_alerts.update_one(
+        {"id": alert_id, "user_id": user["id"]},
+        {"$set": {
+            "name": payload.name.strip()[:80] or "Untitled alert",
+            "keywords": (payload.keywords or "").strip().lower()[:200],
+            "location": (payload.location or "").strip().lower()[:80],
+            "min_salary": max(0, int(payload.min_salary or 0)),
+            "category": (payload.category or "").strip(),
+            "notify_enabled": bool(payload.notify_enabled),
+        }},
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return {"updated": True}
+
+
+async def _alert_matching_jobs(alert: dict) -> list[dict]:
+    """Return jobs that match the alert's filters."""
+    query: dict = {"salary_min": {"$gte": int(alert.get("min_salary", 100000))}}
+    if alert.get("category"):
+        query["category"] = alert["category"]
+    cursor = db.jobs.find(query, {"_id": 0}).sort("created_at", -1).limit(200)
+    jobs = await cursor.to_list(200)
+    out = []
+    kws = [k.strip() for k in (alert.get("keywords") or "").split(",") if k.strip()]
+    loc = (alert.get("location") or "").strip().lower()
+    for j in jobs:
+        text = (j.get("title", "") + " " + " ".join(j.get("requirements", [])) + " " + (j.get("description", "") or "") + " " + j.get("agency", "")).lower()
+        if kws and not any(k in text for k in kws):
+            continue
+        if loc and loc not in (j.get("location", "") or "").lower():
+            continue
+        out.append(j)
+    return out
+
+
+@api_router.get("/alerts/{alert_id}/matches")
+async def alert_matches(alert_id: str, user: dict = Depends(get_current_user)):
+    alert = await db.job_alerts.find_one({"id": alert_id, "user_id": user["id"]}, {"_id": 0})
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    jobs = await _alert_matching_jobs(alert)
+    profile = await db.profiles.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
+    matches = []
+    for j in jobs:
+        s, reason = _heuristic_match(profile, j)
+        matches.append({"job": {k: v for k, v in j.items() if k in JobOut.model_fields}, "match_score": s, "reason": reason})
+    matches.sort(key=lambda x: x["match_score"], reverse=True)
+    # Mark new ones
+    last_seen = set(alert.get("last_seen_job_ids", []))
+    for m in matches:
+        m["is_new"] = m["job"]["id"] not in last_seen
+    return {"alert": alert, "matches": matches}
+
+
+@api_router.post("/alerts/{alert_id}/mark-seen")
+async def mark_alert_seen(alert_id: str, user: dict = Depends(get_current_user)):
+    alert = await db.job_alerts.find_one({"id": alert_id, "user_id": user["id"]}, {"_id": 0})
+    if not alert:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    jobs = await _alert_matching_jobs(alert)
+    await db.job_alerts.update_one(
+        {"id": alert_id, "user_id": user["id"]},
+        {"$set": {"last_seen_job_ids": [j["id"] for j in jobs[:200]]}},
+    )
+    return {"ok": True}
+
+
+# ---------------------- COMPARE JOBS SIDE-BY-SIDE ----------------------
+class JobCompareIn(BaseModel):
+    job_ids: List[str]
+
+
+@api_router.post("/jobs/compare")
+async def compare_jobs(payload: JobCompareIn, user: dict = Depends(get_current_user)):
+    if len(payload.job_ids) < 2 or len(payload.job_ids) > 4:
+        raise HTTPException(status_code=400, detail="Pick 2 to 4 jobs to compare")
+    jobs = []
+    profile = await db.profiles.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
+    for jid in payload.job_ids:
+        j = await db.jobs.find_one({"id": jid}, {"_id": 0})
+        if not j:
+            continue
+        score, reason = _heuristic_match(profile, j)
+        jobs.append({
+            "id": j["id"],
+            "title": j.get("title", ""),
+            "agency": j.get("agency", ""),
+            "location": j.get("location", ""),
+            "category": j.get("category", ""),
+            "salary_min": j.get("salary_min", 0),
+            "salary_max": j.get("salary_max", 0),
+            "salary_mid": (j.get("salary_min", 0) + j.get("salary_max", 0)) // 2,
+            "requirements": j.get("requirements", [])[:8],
+            "apply_url": j.get("apply_url", ""),
+            "description_preview": (j.get("description", "") or "")[:300],
+            "match_score": score,
+            "match_reason": reason,
+        })
+    if len(jobs) < 2:
+        raise HTTPException(status_code=404, detail="Could not find 2 valid jobs to compare")
+    # Build a winner-per-row table
+    rows = [
+        {"label": "Match Score", "key": "match_score", "winner_idx": max(range(len(jobs)), key=lambda i: jobs[i]["match_score"])},
+        {"label": "Salary Mid-point", "key": "salary_mid", "winner_idx": max(range(len(jobs)), key=lambda i: jobs[i]["salary_mid"])},
+        {"label": "Salary Max", "key": "salary_max", "winner_idx": max(range(len(jobs)), key=lambda i: jobs[i]["salary_max"])},
+    ]
+    return {"jobs": jobs, "rows": rows}
+
+
+# ---------------------- MOCK INTERVIEW PRACTICE (Gemini-powered) ----------------------
+class InterviewStartRequest(BaseModel):
+    role: str = "Police Officer"  # e.g., "Sergeant", "Detective", "Federal Agent", "Firefighter"
+    job_id: Optional[str] = None
+    difficulty: str = "medium"  # easy / medium / hard
+
+
+class InterviewAnswerRequest(BaseModel):
+    session_id: str
+    question: str
+    answer: str
+
+
+@api_router.post("/interview/start")
+async def interview_start(payload: InterviewStartRequest, user: dict = Depends(get_current_user)):
+    """Generate 5 role-specific interview questions tailored to the user's profile and target role."""
+    profile = await db.profiles.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
+    job_context = ""
+    if payload.job_id:
+        job = await db.jobs.find_one({"id": payload.job_id}, {"_id": 0})
+        if job:
+            job_context = f"Target role: {job.get('title','')} at {job.get('agency','')}\nRequirements: {', '.join(job.get('requirements', []))}\n"
+
+    system = (
+        "You are a senior public-safety hiring panel interviewer (police, fire, EMS, federal). "
+        "Generate exactly 5 oral-board interview questions that match the role and difficulty. "
+        "Mix scenario, behavioral, and technical questions. Cops respond well to direct, no-fluff questions. "
+        f"Difficulty: {payload.difficulty}. "
+        "Output JSON ONLY: {\"questions\": [{\"q\": str, \"category\": str, \"tip\": str}], \"intro\": str}"
+    )
+    prompt = f"""{job_context}
+Candidate background: {profile.get('headline','—')} · {len(profile.get('experience', []))} prior roles.
+Skills: {', '.join(profile.get('skills', [])[:10]) or 'unspecified'}
+Target role: {payload.role}
+
+Generate 5 questions for the oral board panel. Return JSON only."""
+    try:
+        raw = await generate_with_gemini(system, prompt, f"interview-start-{user['id']}-{uuid.uuid4().hex[:6]}")
+        import json as _json
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.MULTILINE)
+        parsed = _json.loads(cleaned)
+    except Exception as e:
+        logger.warning(f"interview start failed: {e}")
+        raise HTTPException(status_code=500, detail="Couldn't generate questions — try again")
+
+    session_id = str(uuid.uuid4())
+    await db.interviews.insert_one({
+        "id": session_id,
+        "user_id": user["id"],
+        "role": payload.role,
+        "difficulty": payload.difficulty,
+        "questions": parsed.get("questions", []),
+        "answers": [],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return {"session_id": session_id, "intro": parsed.get("intro", ""), "questions": parsed.get("questions", [])}
+
+
+@api_router.post("/interview/grade")
+async def interview_grade(payload: InterviewAnswerRequest, user: dict = Depends(get_current_user)):
+    """Grade a single answer with specific actionable feedback."""
+    if len(payload.answer.strip()) < 20:
+        raise HTTPException(status_code=400, detail="Give a fuller answer (at least 20 chars).")
+    system = (
+        "You are an oral-board interviewer for U.S. public safety. Grade the candidate's answer to the given question. "
+        "Be specific, actionable. NO vague advice. "
+        "Output JSON ONLY: {\"score\": 0-100, \"strengths\": [str], \"improvements\": [str], \"model_answer\": str}"
+    )
+    prompt = f"Question: {payload.question}\n\nCandidate's answer:\n{payload.answer}\n\nGrade it. Return JSON only."
+    try:
+        raw = await generate_with_gemini(system, prompt, f"interview-grade-{user['id']}-{uuid.uuid4().hex[:6]}")
+        import json as _json
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.MULTILINE)
+        parsed = _json.loads(cleaned)
+    except Exception as e:
+        logger.warning(f"interview grade failed: {e}")
+        raise HTTPException(status_code=500, detail="Grading failed — try again")
+    await db.interviews.update_one(
+        {"id": payload.session_id, "user_id": user["id"]},
+        {"$push": {"answers": {"question": payload.question, "answer": payload.answer, "grade": parsed, "at": datetime.now(timezone.utc).isoformat()}}},
+    )
+    return parsed
+
+
+@api_router.get("/interview/sessions")
+async def list_interview_sessions(user: dict = Depends(get_current_user)):
+    cursor = db.interviews.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).limit(20)
+    return await cursor.to_list(20)
+
+
+# ---------------------- REFERRAL SYSTEM ----------------------
+@api_router.get("/referral/code")
+async def get_referral_code(user: dict = Depends(get_current_user)):
+    """Get (or create) the user's unique referral code. Share link: PUBLIC_APP_URL/?ref=CODE"""
+    code = user.get("referral_code")
+    if not code:
+        code = (user["email"].split("@")[0][:6] + uuid.uuid4().hex[:4]).lower().replace(".", "")
+        await db.users.update_one({"id": user["id"]}, {"$set": {"referral_code": code}})
+    base = PUBLIC_APP_URL or "https://shieldtosuit.app"
+    referrals = await db.users.count_documents({"referred_by": code})
+    rewards_unlocked = []
+    if referrals >= 3 and not user.get("is_founder"):
+        # Auto-grant founder for 3+ referrals (one-time reward)
+        await db.users.update_one(
+            {"id": user["id"], "is_founder": {"$ne": True}},
+            {"$set": {"is_premium": True, "is_founder": True, "founder_position": (await db.users.count_documents({"is_founder": True})) + 1}},
+        )
+        rewards_unlocked.append("founder_badge_3_refs")
+    if referrals >= 5:
+        rewards_unlocked.append("free_premium_year")
+    if referrals >= 10:
+        rewards_unlocked.append("custom_recruiter_badge")
+    return {
+        "code": code,
+        "share_url": f"{base}/?ref={code}",
+        "share_text": f"Hey, I started using Shield To Suit — it's an AI job-finder built for cops, firefighters, EMS. $100K+ jobs only. Sign up with my link to get founder Premium FREE for life: {base}/?ref={code}",
+        "referrals": referrals,
+        "next_reward_at": 3 if referrals < 3 else (5 if referrals < 5 else (10 if referrals < 10 else None)),
+        "rewards_unlocked": rewards_unlocked,
+    }
+
+
+@api_router.get("/referral/leaderboard")
+async def referral_leaderboard():
+    """Public mini-leaderboard — first names only."""
+    pipeline = [
+        {"$match": {"referral_code": {"$exists": True, "$ne": ""}}},
+        {"$lookup": {"from": "users", "localField": "referral_code", "foreignField": "referred_by", "as": "refs"}},
+        {"$project": {"_id": 0, "first_name": {"$arrayElemAt": [{"$split": ["$full_name", " "]}, 0]}, "ref_count": {"$size": "$refs"}}},
+        {"$sort": {"ref_count": -1}},
+        {"$limit": 10},
+    ]
+    rows = await db.users.aggregate(pipeline).to_list(10)
+    return [r for r in rows if r.get("ref_count", 0) > 0]
+
+
+# Capture referral code on signup — patch the existing signup flow
+class ReferralIn(BaseModel):
+    code: str
+
+
+@api_router.post("/auth/apply-referral")
+async def apply_referral(payload: ReferralIn, user: dict = Depends(get_current_user)):
+    if user.get("referred_by"):
+        return {"already_set": True, "code": user["referred_by"]}
+    referrer = await db.users.find_one({"referral_code": payload.code.lower().strip()})
+    if not referrer:
+        raise HTTPException(status_code=404, detail="Invalid referral code")
+    if referrer["id"] == user["id"]:
+        raise HTTPException(status_code=400, detail="You can't refer yourself")
+    await db.users.update_one({"id": user["id"]}, {"$set": {"referred_by": payload.code.lower().strip()}})
+    return {"applied": True, "referrer": referrer.get("full_name", "")}
+
+
+
+
+
+
 # ---------------------- EMAIL DIGEST (FREE — works with any SMTP host) ----------------------
 import smtplib
 from email.mime.multipart import MIMEMultipart

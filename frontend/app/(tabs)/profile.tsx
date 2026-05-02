@@ -182,6 +182,19 @@ export default function ProfileScreen() {
 
         <AdjacentCareers />
 
+        <View style={styles.toolGrid}>
+          <TouchableOpacity testID="interview-btn" style={styles.toolCard} activeOpacity={0.85} onPress={() => router.push("/interview" as any)}>
+            <Ionicons name="mic" size={22} color="#FBBF24" />
+            <Text style={styles.toolCardTitle}>MOCK ORAL BOARD</Text>
+            <Text style={styles.toolCardSub}>5 AI questions · graded</Text>
+          </TouchableOpacity>
+          <TouchableOpacity testID="refer-btn" style={styles.toolCard} activeOpacity={0.85} onPress={() => router.push("/referral" as any)}>
+            <Ionicons name="people" size={22} color="#10B981" />
+            <Text style={styles.toolCardTitle}>REFER FRIENDS</Text>
+            <Text style={styles.toolCardSub}>Unlock founder badge</Text>
+          </TouchableOpacity>
+        </View>
+
         {(user?.is_admin || (user as any)?.is_recruiter) && (
           <TouchableOpacity
             testID="agency-dashboard-btn"
@@ -618,4 +631,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.textSecondary, alignSelf: "flex-start",
   },
   toggleKnobOn: { backgroundColor: "#fff", alignSelf: "flex-end" },
+  toolGrid: { flexDirection: "row", gap: 10 },
+  toolCard: {
+    flex: 1, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1,
+    borderRadius: radius.md, padding: spacing.md, gap: 4, alignItems: "flex-start",
+  },
+  toolCardTitle: { color: colors.textPrimary, fontSize: 12, fontWeight: "900", letterSpacing: 1, marginTop: 4 },
+  toolCardSub: { color: colors.textSecondary, fontSize: 10 },
 });

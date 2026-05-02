@@ -39,6 +39,8 @@ export default function JobsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [crawling, setCrawling] = useState(false);
   const [filter, setFilter] = useState<string>("All");
+  const [compareMode, setCompareMode] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -82,8 +84,23 @@ export default function JobsScreen() {
   };
 
   const openJob = (id: string) => {
+    if (compareMode) {
+      setSelected(prev => prev.includes(id) ? prev.filter(x => x !== id) : (prev.length >= 4 ? prev : [...prev, id]));
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      return;
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     router.push(`/job/${id}`);
+  };
+
+  const startCompare = () => {
+    if (selected.length < 2) {
+      Alert.alert("Pick at least 2 jobs", "Tap job cards to select 2-4 to compare.");
+      return;
+    }
+    router.push(`/compare?ids=${selected.join(",")}` as any);
+    setSelected([]);
+    setCompareMode(false);
   };
 
   const filtered = matches.filter(m => filter === "All" || m.job.category === filter);
@@ -113,22 +130,49 @@ export default function JobsScreen() {
         </View>
       </View>
 
-      <TouchableOpacity
-        testID="find-me-jobs-btn"
-        onPress={findMeJobs}
-        activeOpacity={0.85}
-        disabled={crawling}
-        style={styles.findBtn}
-      >
-        {crawling ? (
-          <ActivityIndicator color={colors.textInverse} />
-        ) : (
-          <>
-            <Ionicons name="sparkles" size={16} color={colors.textInverse} />
-            <Text style={styles.findText}>FIND ME JOBS — LIVE SEARCH</Text>
-          </>
-        )}
-      </TouchableOpacity>
+      <View style={styles.toolRow}>
+        <TouchableOpacity
+          testID="find-me-jobs-btn"
+          onPress={findMeJobs}
+          activeOpacity={0.85}
+          disabled={crawling}
+          style={[styles.findBtn, { flex: 2 }]}
+        >
+          {crawling ? (
+            <ActivityIndicator color={colors.textInverse} />
+          ) : (
+            <>
+              <Ionicons name="sparkles" size={16} color={colors.textInverse} />
+              <Text style={styles.findText}>FIND ME JOBS</Text>
+            </>
+          )}
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID="alerts-btn"
+          onPress={() => router.push("/alerts" as any)}
+          style={styles.toolBtn}
+        >
+          <Ionicons name="notifications" size={18} color={colors.primary} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID="compare-toggle-btn"
+          onPress={() => { setCompareMode(!compareMode); setSelected([]); }}
+          style={[styles.toolBtn, compareMode && { backgroundColor: colors.primary, borderColor: colors.primary }]}
+        >
+          <Ionicons name="git-compare" size={18} color={compareMode ? colors.textInverse : colors.primary} />
+        </TouchableOpacity>
+      </View>
+
+      {compareMode && (
+        <View style={styles.compareBar}>
+          <Text style={styles.compareText}>
+            {selected.length === 0 ? "Tap 2-4 jobs to compare" : `${selected.length} selected`}
+          </Text>
+          <TouchableOpacity onPress={startCompare} style={styles.compareGo} disabled={selected.length < 2}>
+            <Text style={[styles.compareGoText, selected.length < 2 && { opacity: 0.5 }]}>COMPARE →</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       <View style={styles.filterRow}>
         {CATEGORIES.map((c) => (
@@ -161,13 +205,23 @@ export default function JobsScreen() {
           const accent = categoryColor(item.job.category);
           const isFire = accent === colors.fire;
           const score = item.match_score;
+          const isSelected = selected.includes(item.job.id);
           return (
             <TouchableOpacity
               testID={`job-card-${item.job.id}`}
               onPress={() => openJob(item.job.id)}
               activeOpacity={0.85}
-              style={[styles.card, { borderLeftColor: accent, borderLeftWidth: 4 }]}
+              style={[
+                styles.card,
+                { borderLeftColor: accent, borderLeftWidth: 4 },
+                isSelected && { borderColor: colors.primary, borderWidth: 2, backgroundColor: "rgba(37,99,235,0.08)" },
+              ]}
             >
+              {compareMode && (
+                <View style={[styles.checkBox, isSelected && styles.checkBoxOn]}>
+                  {isSelected && <Ionicons name="checkmark" size={14} color="#fff" />}
+                </View>
+              )}
               <View style={styles.cardHeader}>
                 <Text style={styles.cardTitle} numberOfLines={2}>{item.job.title}</Text>
                 {score > 0 && (
@@ -243,6 +297,29 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   findText: { color: colors.textInverse, fontWeight: "900", letterSpacing: 1.5, fontSize: 12 },
+  toolRow: { flexDirection: "row", paddingHorizontal: spacing.md, paddingTop: spacing.md, gap: 6 },
+  toolBtn: {
+    width: 48, height: 48, borderRadius: radius.sm,
+    alignItems: "center", justifyContent: "center",
+    backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1,
+  },
+  compareBar: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: spacing.md, paddingVertical: 10,
+    backgroundColor: "rgba(37,99,235,0.12)",
+  },
+  compareText: { color: colors.primary, fontSize: 12, fontWeight: "800", letterSpacing: 0.5 },
+  compareGo: { backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 100 },
+  compareGoText: { color: colors.textInverse, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
+  checkBox: {
+    position: "absolute", top: 10, right: 10,
+    width: 24, height: 24, borderRadius: 6,
+    borderWidth: 2, borderColor: colors.border,
+    alignItems: "center", justifyContent: "center",
+    backgroundColor: colors.surface,
+    zIndex: 10,
+  },
+  checkBoxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
   filterRow: {
     flexDirection: "row",
     paddingHorizontal: spacing.md,
