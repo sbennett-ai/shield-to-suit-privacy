@@ -101,6 +101,23 @@ export default function GeneratedDetail() {
     ]);
   };
 
+  const translate = async (lang: string) => {
+    if (!doc) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setSaving(true);
+    try {
+      const res = await api.post("/translate", { text: doc.content_markdown, target_language: lang });
+      const updated = await api.put(`/ai/generated/${id}`, { content_markdown: res.data.translated });
+      setDoc(updated.data);
+      setDraft(updated.data.content_markdown);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e: any) {
+      Alert.alert("Translation failed", e?.response?.data?.detail || "Try again");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading || !doc) {
     return (
       <View style={styles.loading}>
@@ -178,6 +195,29 @@ export default function GeneratedDetail() {
           </TouchableOpacity>
         )}
 
+        <View style={styles.translateBox}>
+          <Text style={styles.translateLabel}>TRANSLATE</Text>
+          <View style={styles.translateRow}>
+            {[
+              { code: "es", flag: "🇪🇸", label: "ESPAÑOL" },
+              { code: "fr", flag: "🇫🇷", label: "FRANÇAIS" },
+              { code: "tl", flag: "🇵🇭", label: "TAGALOG" },
+            ].map((l) => (
+              <TouchableOpacity
+                key={l.code}
+                testID={`translate-${l.code}`}
+                style={styles.translateBtn}
+                onPress={() => translate(l.code)}
+                disabled={saving}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.translateFlag}>{l.flag}</Text>
+                <Text style={styles.translateBtnText}>{l.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
         <TouchableOpacity style={styles.deleteBtn} onPress={remove} testID="delete-doc-button">
           <Ionicons name="trash-outline" size={16} color={colors.danger} />
           <Text style={styles.deleteText}>DELETE DOCUMENT</Text>
@@ -241,4 +281,27 @@ const styles = StyleSheet.create({
   saveText: { color: colors.textInverse, fontWeight: "900", letterSpacing: 2 },
   deleteBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, padding: 16 },
   deleteText: { color: colors.danger, fontWeight: "700", fontSize: 12, letterSpacing: 1 },
+  translateBox: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: 8,
+  },
+  translateLabel: { color: colors.primary, fontSize: 12, fontWeight: "900", letterSpacing: 1.5 },
+  translateRow: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
+  translateBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 100,
+    backgroundColor: colors.surfaceElevated,
+    borderColor: colors.primary,
+    borderWidth: 1,
+  },
+  translateBtnText: { color: colors.textPrimary, fontSize: 11, fontWeight: "800", letterSpacing: 0.5 },
+  translateFlag: { fontSize: 14 },
 });

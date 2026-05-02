@@ -7,8 +7,9 @@ type User = {
   full_name: string;
   is_admin: boolean;
   is_premium: boolean;
-  generation_count: number;
-  free_generations_left: number;
+  jobs_tailored: number;
+  free_jobs_left: number;
+  language?: string;
   created_at: string;
 };
 

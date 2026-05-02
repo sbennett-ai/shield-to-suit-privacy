@@ -150,7 +150,7 @@ export default function ProfileScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.subLabel}>SUBSCRIPTION</Text>
             <Text style={styles.subValue}>
-              {user?.is_premium ? "PREMIUM • UNLIMITED" : `FREE • ${user?.free_generations_left ?? 3} AI generations left`}
+              {user?.is_premium ? "PREMIUM • UNLIMITED JOBS" : `FREE • ${user?.free_jobs_left ?? 3} jobs left`}
             </Text>
           </View>
           {!user?.is_premium && (
@@ -164,6 +164,19 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           )}
         </View>
+
+        <TouchableOpacity
+          testID="find-me-jobs-from-profile"
+          style={styles.findMeJobsBtn}
+          activeOpacity={0.85}
+          onPress={() => router.push("/(tabs)/jobs")}
+        >
+          <Ionicons name="sparkles" size={18} color={colors.textInverse} />
+          <Text style={styles.findMeJobsText}>FIND ME JOBS — AI MATCH</Text>
+          <Ionicons name="chevron-forward" size={18} color={colors.textInverse} />
+        </TouchableOpacity>
+
+        <LanguageSelector />
 
         <Section title="PERSONAL INFO">
           <Field label="FULL NAME" testID="profile-name" value={profile.full_name} onChange={(v) => setProfile({ ...profile, full_name: v })} />
@@ -258,6 +271,45 @@ const Section = ({ title, right, children }: any) => (
     <View style={{ gap: spacing.sm }}>{children}</View>
   </View>
 );
+
+const LANGUAGES = [
+  { code: "en", label: "EN", flag: "🇺🇸" },
+  { code: "es", label: "ES", flag: "🇪🇸" },
+  { code: "fr", label: "FR", flag: "🇫🇷" },
+  { code: "tl", label: "TL", flag: "🇵🇭" },
+];
+
+function LanguageSelector() {
+  const { user, refreshUser } = useAuth();
+  const current = user?.language || "en";
+  const setLang = async (code: string) => {
+    try {
+      await api.put("/auth/language", { language: code });
+      await refreshUser();
+    } catch (e: any) {
+      Alert.alert("Couldn't change language", e?.response?.data?.detail || "Try again");
+    }
+  };
+  return (
+    <View style={styles.langBox}>
+      <Text style={styles.langLabel}>LANGUAGE</Text>
+      <View style={styles.langRow}>
+        {LANGUAGES.map((l) => (
+          <TouchableOpacity
+            key={l.code}
+            testID={`lang-${l.code}`}
+            onPress={() => setLang(l.code)}
+            style={[styles.langChip, current === l.code && styles.langChipActive]}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.langFlag}>{l.flag}</Text>
+            <Text style={[styles.langChipText, current === l.code && styles.langChipTextActive]}>{l.label}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 const Field = ({ label, value, onChange, multiline, testID }: any) => (
   <View>
@@ -361,4 +413,39 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   upgradeText: { color: colors.textInverse, fontSize: 11, fontWeight: "900", letterSpacing: 1.5 },
+  findMeJobsBtn: {
+    flexDirection: "row",
+    backgroundColor: colors.primary,
+    paddingVertical: 16,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    alignItems: "center",
+    gap: 10,
+    minHeight: 56,
+  },
+  findMeJobsText: { color: colors.textInverse, fontWeight: "900", letterSpacing: 1.5, fontSize: 13, flex: 1 },
+  langBox: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  langLabel: { color: colors.primary, fontSize: 12, fontWeight: "900", letterSpacing: 1.5, marginBottom: 8 },
+  langRow: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
+  langChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 100,
+    backgroundColor: colors.surfaceElevated,
+    borderColor: colors.border,
+    borderWidth: 1,
+  },
+  langChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  langChipText: { color: colors.textSecondary, fontSize: 12, fontWeight: "800", letterSpacing: 0.5 },
+  langChipTextActive: { color: colors.textInverse },
+  langFlag: { fontSize: 14 },
 });

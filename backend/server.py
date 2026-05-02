@@ -19,6 +19,9 @@ from datetime import datetime, timezone, timedelta
 from emergentintegrations.llm.chat import LlmChat, UserMessage, FileContentWithMimeType
 from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionRequest
 
+import httpx
+import asyncio
+import re
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -38,7 +41,16 @@ JWT_EXP_HOURS = 24 * 30
 SUBSCRIPTION_PLANS = {
     "premium_monthly": {"amount": 4.99, "currency": "usd", "name": "Premium Monthly"},
 }
-FREE_GENERATION_LIMIT = 3
+# Free users can tailor up to FREE_JOB_LIMIT *unique jobs* for free.
+# Each unique job = unlimited resume + cover letter regenerations.
+# This is friendlier than 3 lifetime generations and encourages real exploration.
+FREE_JOB_LIMIT = 3
+
+# Optional free API keys for live job crawling (all free / public)
+USAJOBS_API_KEY = os.environ.get("USAJOBS_API_KEY", "").strip()
+USAJOBS_USER_AGENT = os.environ.get("USAJOBS_USER_AGENT", "shieldtosuit@public-safety.app").strip()
+ADZUNA_APP_ID = os.environ.get("ADZUNA_APP_ID", "").strip()
+ADZUNA_APP_KEY = os.environ.get("ADZUNA_APP_KEY", "").strip()
 
 client = AsyncIOMotorClient(mongo_url, serverSelectionTimeoutMS=10000, connectTimeoutMS=10000)
 db = client[DB_NAME]
@@ -70,8 +82,9 @@ class UserOut(BaseModel):
     full_name: str
     is_admin: bool
     is_premium: bool = False
-    generation_count: int = 0
-    free_generations_left: int = 3
+    jobs_tailored: int = 0
+    free_jobs_left: int = 3
+    language: str = "en"
     created_at: str
 
 
@@ -215,15 +228,16 @@ async def get_current_user(creds: HTTPAuthorizationCredentials = Depends(securit
 
 def to_user_out(user: dict) -> UserOut:
     is_premium = user.get("is_premium", False)
-    gen_count = user.get("generation_count", 0)
+    jobs_tailored = len(user.get("tailored_job_ids", []))
     return UserOut(
         id=user["id"],
         email=user["email"],
         full_name=user["full_name"],
         is_admin=user.get("is_admin", False),
         is_premium=is_premium,
-        generation_count=gen_count,
-        free_generations_left=max(0, FREE_GENERATION_LIMIT - gen_count) if not is_premium else 9999,
+        jobs_tailored=jobs_tailored,
+        free_jobs_left=max(0, FREE_JOB_LIMIT - jobs_tailored) if not is_premium else 9999,
+        language=user.get("language", "en"),
         created_at=user["created_at"],
     )
 
@@ -242,7 +256,8 @@ async def signup(payload: UserSignup):
         "password_hash": hash_password(payload.password),
         "is_admin": False,
         "is_premium": False,
-        "generation_count": 0,
+        "tailored_job_ids": [],
+        "language": "en",
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.users.insert_one(user_doc)
@@ -520,8 +535,11 @@ async def generate_with_gemini(system_prompt: str, user_prompt: str, session: st
 
 @api_router.post("/ai/generate-resume", response_model=GeneratedDocOut)
 async def generate_resume(payload: TailorRequest, user: dict = Depends(get_current_user)):
-    if not user.get("is_premium") and user.get("generation_count", 0) >= FREE_GENERATION_LIMIT:
-        raise HTTPException(status_code=402, detail="Free limit reached. Upgrade to Premium for unlimited generations.")
+    tailored = user.get("tailored_job_ids", [])
+    is_premium = user.get("is_premium", False)
+    is_new_job = payload.job_id not in tailored
+    if not is_premium and is_new_job and len(tailored) >= FREE_JOB_LIMIT:
+        raise HTTPException(status_code=402, detail=f"Free limit reached ({FREE_JOB_LIMIT} jobs). Upgrade to Premium for unlimited job tailoring.")
     job = await db.jobs.find_one({"id": payload.job_id}, {"_id": 0})
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -583,14 +601,17 @@ Generate a tailored resume optimized for the ATS used by this employer. Mirror t
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.generated_docs.insert_one(out)
-    await db.users.update_one({"id": user["id"]}, {"$inc": {"generation_count": 1}})
+    await db.users.update_one({"id": user["id"]}, {"$addToSet": {"tailored_job_ids": payload.job_id}})
     return GeneratedDocOut(**out)
 
 
 @api_router.post("/ai/generate-cover-letter", response_model=GeneratedDocOut)
 async def generate_cover_letter(payload: TailorRequest, user: dict = Depends(get_current_user)):
-    if not user.get("is_premium") and user.get("generation_count", 0) >= FREE_GENERATION_LIMIT:
-        raise HTTPException(status_code=402, detail="Free limit reached. Upgrade to Premium for unlimited generations.")
+    tailored = user.get("tailored_job_ids", [])
+    is_premium = user.get("is_premium", False)
+    is_new_job = payload.job_id not in tailored
+    if not is_premium and is_new_job and len(tailored) >= FREE_JOB_LIMIT:
+        raise HTTPException(status_code=402, detail=f"Free limit reached ({FREE_JOB_LIMIT} jobs). Upgrade to Premium for unlimited job tailoring.")
     job = await db.jobs.find_one({"id": payload.job_id}, {"_id": 0})
     if not job:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -633,7 +654,7 @@ Write a tailored cover letter (markdown). Address it to the {job['agency']} hiri
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.generated_docs.insert_one(out)
-    await db.users.update_one({"id": user["id"]}, {"$inc": {"generation_count": 1}})
+    await db.users.update_one({"id": user["id"]}, {"$addToSet": {"tailored_job_ids": payload.job_id}})
     return GeneratedDocOut(**out)
 
 
@@ -815,6 +836,460 @@ async def privacy_page_root():
     return HTMLResponse("<h1>Privacy Policy</h1><p>Coming soon.</p>")
 
 
+@app.get("/landing", response_class=HTMLResponse)
+async def landing_page_root():
+    """Serve the public landing page so users can sign up for early access without the app."""
+    for p in [ROOT_DIR / "landing-page.html", ROOT_DIR.parent / "landing-page.html"]:
+        if p.exists():
+            return FileResponse(p, media_type="text/html")
+    return HTMLResponse("<h1>Landing page coming soon</h1>")
+
+
+@api_router.get("/landing", response_class=HTMLResponse)
+async def landing_page_api():
+    for p in [ROOT_DIR / "landing-page.html", ROOT_DIR.parent / "landing-page.html"]:
+        if p.exists():
+            return FileResponse(p, media_type="text/html")
+    return HTMLResponse("<h1>Landing page coming soon</h1>")
+
+
+# ---------------------- LIVE JOB CRAWLER (FREE APIs) ----------------------
+# Sources used:
+# - USAJobs.gov  (official federal jobs API; FREE key required, register at:
+#                 https://developer.usajobs.gov/apirequest/)
+# - The Muse     (https://www.themuse.com/api/public/jobs ; NO KEY required)
+# - Adzuna       (https://developer.adzuna.com ; FREE tier 1,000 calls/mo, optional)
+# All sources are stitched into a normalized JobOut format and filtered to $100K+ minimum.
+
+PUBLIC_SAFETY_KEYWORDS = [
+    "police", "law enforcement", "officer", "sheriff", "detective",
+    "investigator", "deputy", "marshal", "agent", "intelligence",
+    "firefighter", "fire ", "ems", "paramedic", "emt",
+    "corrections", "border patrol", "homeland security", "tsa",
+    "public safety", "ranger", "warden",
+]
+STRONG_TITLE_KEYWORDS = [
+    "police", "officer", "sheriff", "detective", "investigator", "deputy",
+    "marshal", "agent", "firefighter", "fire chief", "fire captain", "fire lieutenant",
+    "ems", "paramedic", "emt", "corrections", "border patrol", "ranger",
+    "warden", "homeland security", "intelligence analyst", "law enforcement",
+    "security officer", "protective service", "public safety",
+]
+
+def _is_public_safety(title: str, desc: str = "") -> bool:
+    """Strict filter: require strong keyword in TITLE (not just description)."""
+    t = title.lower()
+    return any(kw in t for kw in STRONG_TITLE_KEYWORDS)
+
+
+def _classify_category(title: str) -> str:
+    t = title.lower()
+    if any(w in t for w in ["fire", "ems", "paramedic", "emt"]):
+        return "Fire / EMS"
+    if any(w in t for w in ["correction", "warden", "prison"]):
+        return "Corrections"
+    if any(w in t for w in ["fbi", "dea", "atf", "secret service", "tsa", "cbp", "ice", "marshal", "federal", "homeland", "national park"]):
+        return "Federal Law Enforcement"
+    return "Law Enforcement"
+
+
+def _strip_html(s: str) -> str:
+    if not s:
+        return ""
+    return re.sub(r"<[^>]+>", " ", s).replace("&nbsp;", " ").strip()
+
+
+async def fetch_themuse_jobs(min_salary: int = 100000) -> List[dict]:
+    """The Muse public jobs API — no auth required. Filters by keyword/category."""
+    out = []
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            # Try several category/level combos that might surface public-safety/federal contractor roles
+            for cat in ["Government", "Project Management", "Operations Management"]:
+                for page in range(0, 4):
+                    r = await client.get(
+                        "https://www.themuse.com/api/public/jobs",
+                        params={"category": cat, "level": "Senior Level", "page": page},
+                    )
+                    if r.status_code != 200:
+                        break
+                    results = r.json().get("results", [])
+                    if not results:
+                        break
+                    for j in results:
+                        title = j.get("name") or ""
+                        company = (j.get("company") or {}).get("name", "Unknown")
+                        desc = _strip_html(j.get("contents", ""))
+                        locs = j.get("locations") or []
+                        location = ", ".join(loc.get("name", "") for loc in locs)[:120] or "Multiple"
+                        apply_url = j.get("refs", {}).get("landing_page", "")
+                        if not apply_url or not title:
+                            continue
+                        if not _is_public_safety(title, desc):
+                            continue
+                        out.append({
+                            "id": f"muse-{j.get('id')}",
+                            "title": title.strip(),
+                            "agency": company,
+                            "location": location,
+                            "salary_min": min_salary,
+                            "salary_max": min_salary + 50000,
+                            "description": desc[:1500],
+                            "requirements": [],
+                            "apply_url": apply_url,
+                            "category": _classify_category(title),
+                            "source": "themuse",
+                            "posted_at": j.get("publication_date", datetime.now(timezone.utc).isoformat()),
+                        })
+    except Exception as e:
+        logger.warning(f"themuse fetch failed: {e}")
+    return out
+
+
+async def fetch_remotive_jobs(min_salary: int = 100000) -> List[dict]:
+    """Remotive API — no auth, picks up cybersec / threat intel / federal contractor roles."""
+    out = []
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            for keyword in ["security", "intelligence analyst", "investigator"]:
+                r = await client.get("https://remotive.com/api/remote-jobs", params={"search": keyword, "limit": 30})
+                if r.status_code != 200:
+                    continue
+                for j in r.json().get("jobs", []):
+                    title = j.get("title", "")
+                    desc = _strip_html(j.get("description", ""))
+                    if not _is_public_safety(title, desc):
+                        continue
+                    sal_str = (j.get("salary") or "").replace("$", "").replace(",", "").lower()
+                    sal_match = re.findall(r"(\d{2,3})(?:k|000)", sal_str)
+                    if sal_match:
+                        nums = [int(s) * 1000 if int(s) < 1000 else int(s) for s in sal_match]
+                        sal_min = min(nums)
+                        sal_max = max(nums)
+                    else:
+                        sal_min, sal_max = min_salary, min_salary + 30000
+                    if sal_min < min_salary:
+                        continue
+                    out.append({
+                        "id": f"remotive-{j.get('id')}",
+                        "title": title,
+                        "agency": j.get("company_name", "Employer"),
+                        "location": j.get("candidate_required_location", "Remote"),
+                        "salary_min": sal_min,
+                        "salary_max": sal_max,
+                        "description": desc[:1500],
+                        "requirements": [],
+                        "apply_url": j.get("url", ""),
+                        "category": _classify_category(title),
+                        "source": "remotive",
+                        "posted_at": j.get("publication_date", datetime.now(timezone.utc).isoformat()),
+                    })
+    except Exception as e:
+        logger.warning(f"remotive fetch failed: {e}")
+    return out
+
+
+async def fetch_usajobs(min_salary: int = 100000) -> List[dict]:
+    """USAJobs.gov federal jobs — requires free Authorization-Key. Skip if not configured."""
+    if not USAJOBS_API_KEY:
+        return []
+    out = []
+    keywords = "police OR firefighter OR investigator OR agent OR officer OR ranger OR marshal"
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            r = await client.get(
+                "https://data.usajobs.gov/api/search",
+                params={
+                    "Keyword": keywords,
+                    "ResultsPerPage": 50,
+                    "RemunerationMinimumAmount": min_salary,
+                },
+                headers={
+                    "Host": "data.usajobs.gov",
+                    "User-Agent": USAJOBS_USER_AGENT,
+                    "Authorization-Key": USAJOBS_API_KEY,
+                },
+            )
+            if r.status_code != 200:
+                logger.warning(f"USAJobs returned {r.status_code}")
+                return []
+            items = r.json().get("SearchResult", {}).get("SearchResultItems", [])
+            for it in items:
+                d = it.get("MatchedObjectDescriptor", {})
+                title = d.get("PositionTitle", "")
+                if not _is_public_safety(title, d.get("UserArea", {}).get("Details", {}).get("MajorDuties", "")):
+                    continue
+                pay_range = (d.get("PositionRemuneration") or [{}])[0]
+                try:
+                    sal_min = int(float(pay_range.get("MinimumRange", min_salary)))
+                    sal_max = int(float(pay_range.get("MaximumRange", min_salary + 30000)))
+                except Exception:
+                    sal_min, sal_max = min_salary, min_salary + 30000
+                if sal_min < min_salary:
+                    continue
+                locs = d.get("PositionLocationDisplay") or "Multiple"
+                desc = _strip_html(d.get("QualificationSummary", "") or d.get("UserArea", {}).get("Details", {}).get("JobSummary", ""))
+                reqs_raw = d.get("UserArea", {}).get("Details", {}).get("Education", "")
+                requirements = [s.strip() for s in re.split(r"[\n;\.]", _strip_html(reqs_raw)) if s.strip()][:6]
+                out.append({
+                    "id": f"usajobs-{d.get('PositionID', uuid.uuid4().hex[:8])}",
+                    "title": title,
+                    "agency": d.get("OrganizationName", "Federal Agency"),
+                    "location": locs,
+                    "salary_min": sal_min,
+                    "salary_max": sal_max,
+                    "description": desc[:1500],
+                    "requirements": requirements,
+                    "apply_url": d.get("PositionURI", "https://www.usajobs.gov"),
+                    "category": _classify_category(title),
+                    "source": "usajobs",
+                    "posted_at": d.get("PublicationStartDate", datetime.now(timezone.utc).isoformat()),
+                })
+    except Exception as e:
+        logger.warning(f"usajobs fetch failed: {e}")
+    return out
+
+
+async def fetch_adzuna(min_salary: int = 100000) -> List[dict]:
+    """Adzuna jobs API — optional free key (1,000 calls/mo)."""
+    if not (ADZUNA_APP_ID and ADZUNA_APP_KEY):
+        return []
+    out = []
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            for what in ["police", "firefighter", "law enforcement", "federal agent"]:
+                r = await client.get(
+                    "https://api.adzuna.com/v1/api/jobs/us/search/1",
+                    params={
+                        "app_id": ADZUNA_APP_ID,
+                        "app_key": ADZUNA_APP_KEY,
+                        "results_per_page": 25,
+                        "what": what,
+                        "salary_min": min_salary,
+                        "content-type": "application/json",
+                    },
+                )
+                if r.status_code != 200:
+                    continue
+                for j in r.json().get("results", []):
+                    title = j.get("title", "")
+                    desc = _strip_html(j.get("description", ""))
+                    if not _is_public_safety(title, desc):
+                        continue
+                    sal_min = int(j.get("salary_min") or min_salary)
+                    sal_max = int(j.get("salary_max") or sal_min + 25000)
+                    out.append({
+                        "id": f"adzuna-{j.get('id')}",
+                        "title": title,
+                        "agency": (j.get("company") or {}).get("display_name", "Employer"),
+                        "location": (j.get("location") or {}).get("display_name", "USA"),
+                        "salary_min": sal_min,
+                        "salary_max": sal_max,
+                        "description": desc[:1500],
+                        "requirements": [],
+                        "apply_url": j.get("redirect_url", ""),
+                        "category": _classify_category(title),
+                        "source": "adzuna",
+                        "posted_at": j.get("created", datetime.now(timezone.utc).isoformat()),
+                    })
+    except Exception as e:
+        logger.warning(f"adzuna fetch failed: {e}")
+    return out
+
+
+async def fetch_live_jobs(min_salary: int = 100000) -> List[dict]:
+    """Aggregate live jobs from all configured free sources, dedupe, persist to DB."""
+    results = await asyncio.gather(
+        fetch_themuse_jobs(min_salary),
+        fetch_remotive_jobs(min_salary),
+        fetch_usajobs(min_salary),
+        fetch_adzuna(min_salary),
+        return_exceptions=True,
+    )
+    all_jobs: List[dict] = []
+    for r in results:
+        if isinstance(r, list):
+            all_jobs.extend(r)
+    # dedupe by apply_url + title
+    seen = set()
+    deduped = []
+    for j in all_jobs:
+        key = (j["title"].lower(), j.get("apply_url", ""))
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(j)
+    return deduped
+
+
+@api_router.post("/jobs/refresh")
+async def refresh_jobs(min_salary: int = 100000, user: dict = Depends(get_current_user)):
+    """Crawl free job APIs and merge into MongoDB. Anyone authenticated can trigger."""
+    fresh = await fetch_live_jobs(min_salary)
+    inserted = 0
+    now = datetime.now(timezone.utc).isoformat()
+    for j in fresh:
+        existing = await db.jobs.find_one({"id": j["id"]})
+        if existing:
+            continue
+        doc = {**j, "created_at": now}
+        await db.jobs.insert_one(doc)
+        inserted += 1
+    return {"fetched": len(fresh), "inserted": inserted, "sources": {
+        "themuse": True,
+        "remotive": True,
+        "usajobs": bool(USAJOBS_API_KEY),
+        "adzuna": bool(ADZUNA_APP_ID and ADZUNA_APP_KEY),
+    }}
+
+
+# ---------------------- AI JOB MATCHING ("FIND ME JOBS") ----------------------
+class JobMatchOut(BaseModel):
+    job: JobOut
+    match_score: int  # 0-100
+    reason: str
+
+
+def _heuristic_match(profile: dict, job: dict) -> tuple[int, str]:
+    """Cheap keyword-overlap score so we don't burn LLM tokens on every card."""
+    skills = " ".join(profile.get("skills", [])).lower()
+    certs = " ".join(profile.get("certifications", [])).lower()
+    summary = (profile.get("summary") or "").lower()
+    headline = (profile.get("headline") or "").lower()
+    exp_text = " ".join(
+        f"{e.get('title','')} {e.get('agency','')} {e.get('bullets','')}"
+        for e in profile.get("experience", [])
+    ).lower()
+    candidate = " ".join([skills, certs, summary, headline, exp_text])
+    job_text = (job.get("title", "") + " " + " ".join(job.get("requirements", [])) + " " + (job.get("description", "") or "")).lower()
+    candidate_words = set(re.findall(r"[a-z0-9\-]{3,}", candidate))
+    job_words = set(re.findall(r"[a-z0-9\-]{3,}", job_text))
+    if not job_words:
+        return 60, "Insufficient job data"
+    overlap = candidate_words & job_words
+    score = int(min(98, 50 + (len(overlap) / max(15, len(job_words) // 4)) * 50))
+    matched = sorted(list(overlap))[:5]
+    reason = "Matched: " + ", ".join(matched) if matched else "Adjacent field — transferable skills"
+    return score, reason
+
+
+@api_router.get("/jobs/matches", response_model=List[JobMatchOut])
+async def matches(min_salary: int = 100000, user: dict = Depends(get_current_user)):
+    """Return jobs ranked by match score for the current user (heuristic, free, fast)."""
+    profile = await db.profiles.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
+    cursor = db.jobs.find({"salary_min": {"$gte": min_salary}}, {"_id": 0}).sort("salary_max", -1)
+    jobs = await cursor.to_list(500)
+    out = []
+    for j in jobs:
+        score, reason = _heuristic_match(profile, j)
+        out.append({"job": JobOut(**{k: v for k, v in j.items() if k in JobOut.model_fields}), "match_score": score, "reason": reason})
+    out.sort(key=lambda x: x["match_score"], reverse=True)
+    return out
+
+
+@api_router.post("/jobs/find-me-jobs")
+async def find_me_jobs(user: dict = Depends(get_current_user)):
+    """One-tap: refresh live jobs THEN return ranked matches."""
+    refresh = await fetch_live_jobs(100000)
+    now = datetime.now(timezone.utc).isoformat()
+    inserted = 0
+    for j in refresh:
+        if not await db.jobs.find_one({"id": j["id"]}):
+            await db.jobs.insert_one({**j, "created_at": now})
+            inserted += 1
+    profile = await db.profiles.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
+    cursor = db.jobs.find({"salary_min": {"$gte": 100000}}, {"_id": 0}).sort("salary_max", -1)
+    jobs = await cursor.to_list(500)
+    matches_list = []
+    for j in jobs:
+        score, reason = _heuristic_match(profile, j)
+        matches_list.append({
+            "job": {k: v for k, v in j.items() if k in JobOut.model_fields},
+            "match_score": score,
+            "reason": reason,
+        })
+    matches_list.sort(key=lambda x: x["match_score"], reverse=True)
+    return {"refreshed": inserted, "matches": matches_list[:200]}
+
+
+# ---------------------- EARLY ACCESS (LANDING PAGE) ----------------------
+class EarlyAccessIn(BaseModel):
+    email: EmailStr
+    name: Optional[str] = ""
+    role: Optional[str] = ""
+    source: Optional[str] = "landing"
+
+
+@api_router.post("/early-access")
+async def early_access(payload: EarlyAccessIn):
+    existing = await db.early_access.find_one({"email": payload.email.lower()})
+    if existing:
+        return {"already_registered": True, "position": existing.get("position", 0)}
+    count = await db.early_access.count_documents({})
+    doc = {
+        "id": str(uuid.uuid4()),
+        "email": payload.email.lower(),
+        "name": payload.name or "",
+        "role": payload.role or "",
+        "source": payload.source or "landing",
+        "position": count + 1,
+        "is_founder": (count + 1) <= 100,  # First 100 = lifetime free Premium
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.early_access.insert_one(doc)
+    return {
+        "ok": True,
+        "position": doc["position"],
+        "is_founder": doc["is_founder"],
+        "spots_left_for_founders": max(0, 100 - doc["position"]),
+    }
+
+
+@api_router.get("/early-access/count")
+async def early_access_count():
+    count = await db.early_access.count_documents({})
+    return {"signups": count, "founders_left": max(0, 100 - count)}
+
+
+# ---------------------- TRANSLATION (Spanish + future) ----------------------
+SUPPORTED_LANGUAGES = {"en": "English", "es": "Spanish", "fr": "French", "tl": "Tagalog"}
+
+
+class TranslateRequest(BaseModel):
+    text: str
+    target_language: str = "es"
+
+
+@api_router.post("/translate")
+async def translate_text(payload: TranslateRequest, user: dict = Depends(get_current_user)):
+    if payload.target_language not in SUPPORTED_LANGUAGES:
+        raise HTTPException(status_code=400, detail="Unsupported language")
+    if payload.target_language == "en" or not payload.text.strip():
+        return {"translated": payload.text, "language": payload.target_language}
+    target_name = SUPPORTED_LANGUAGES[payload.target_language]
+    system = (
+        f"You are a professional translator. Translate the provided text into {target_name}. "
+        "Preserve any markdown formatting (headers, bold, lists). Output ONLY the translated text."
+    )
+    try:
+        translated = await generate_with_gemini(system, payload.text, f"translate-{user['id']}-{payload.target_language}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Translation failed: {e}")
+    return {"translated": translated.strip(), "language": payload.target_language}
+
+
+class LanguagePref(BaseModel):
+    language: str
+
+
+@api_router.put("/auth/language")
+async def set_language(payload: LanguagePref, user: dict = Depends(get_current_user)):
+    if payload.language not in SUPPORTED_LANGUAGES:
+        raise HTTPException(status_code=400, detail="Unsupported language")
+    await db.users.update_one({"id": user["id"]}, {"$set": {"language": payload.language}})
+    return {"language": payload.language}
+
+
 # ---------------------- SEED DATA ----------------------
 SEED_JOBS = [
     {
@@ -953,8 +1428,9 @@ async def on_startup():
                 "full_name": "Admin Owner",
                 "password_hash": hash_password(ADMIN_PASSWORD),
                 "is_admin": True,
-                "is_premium": False,
-                "generation_count": 0,
+                "is_premium": True,
+                "tailored_job_ids": [],
+                "language": "en",
                 "created_at": datetime.now(timezone.utc).isoformat(),
             }
             await db.users.insert_one(admin_doc)

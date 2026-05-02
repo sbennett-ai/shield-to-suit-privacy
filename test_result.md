@@ -101,3 +101,182 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: |
+  Build the Shield To Suit app for law enforcement / public safety job seekers.
+  This iteration adds: (1) Live job crawler from FREE APIs (The Muse + Remotive +
+  optional USAJobs/Adzuna), (2) AI Match scoring with "Find Me Jobs" button,
+  (3) Per-job paywall (3 unique jobs free instead of 3 lifetime generations),
+  (4) Early-Access landing page wired to backend, (5) Multi-language support
+  (Spanish/French/Tagalog) for both UI and generated documents via Gemini.
+
+backend:
+  - task: "Live Job Crawler — POST /api/jobs/refresh"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Aggregates live jobs from The Muse (no key) + Remotive (no key) + USAJobs (optional free key) + Adzuna (optional free key). Strict title-keyword filter to ensure only public safety roles. Verified manually returning 1 fresh job from The Muse plus 12 seed jobs."
+        -working: true
+        -agent: "testing"
+        -comment: "Tested via external URL. Returned {fetched:1, inserted:0, sources:{themuse:true, remotive:true, usajobs:false, adzuna:false}}. No crashes when optional sources have no keys. GET /api/jobs still returns 13 jobs (12 seed + 1 live) post-refresh."
+
+  - task: "AI Match Scoring — GET /api/jobs/matches & POST /api/jobs/find-me-jobs"
+    implemented: true
+    working: false
+    file: "/app/backend/server.py"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Heuristic keyword-overlap match returning 0-100 score + reason text. find-me-jobs refreshes live + ranks. Free of LLM cost."
+        -working: false
+        -agent: "testing"
+        -comment: "CRITICAL ROUTE ORDERING BUG: GET /api/jobs/matches returns 404 {'detail':'Job not found'} because @api_router.get('/jobs/{job_id}') is declared at line 455 BEFORE @api_router.get('/jobs/matches') at line 1176. FastAPI matches routes in declaration order so 'matches' is being interpreted as job_id. POST /api/jobs/find-me-jobs works fine (different HTTP method so no conflict) and returned refreshed=0 matches_count=13 with properly shaped {job, match_score, reason} items sorted by score desc. FIX: move the /jobs/matches route (and /jobs/refresh, /jobs/find-me-jobs) definitions ABOVE the /jobs/{job_id} route, OR rename param path to /jobs/by-id/{job_id}."
+
+  - task: "Per-Job Paywall (3 unique jobs free)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Replaced FREE_GENERATION_LIMIT (3 lifetime) with FREE_JOB_LIMIT (3 unique jobs). Tracked via tailored_job_ids[] using $addToSet so resume+cover-letter for the same job count once. UserOut now exposes jobs_tailored & free_jobs_left."
+        -working: true
+        -agent: "testing"
+        -comment: "Tested end-to-end with a fresh signup. All 3 first-job resume generations succeeded (200). /auth/me correctly showed jobs_tailored=3, free_jobs_left=0. 4th NEW job_id → 402 with detail 'Free limit reached (3 jobs). Upgrade to Premium for unlimited job tailoring.' Regenerating resume on an already-tailored job returned 200 (no 402). Cover letter on already-tailored job also 200; cover letter on 4th NEW job correctly 402. Paywall logic is correct."
+
+  - task: "Early Access Capture — POST /api/early-access"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "Working endpoint — returns position #, is_founder (first 100 = lifetime free Premium), and spots_left. /api/early-access/count for stats. Manually tested with curl, got position=1 is_founder=true."
+        -working: true
+        -agent: "testing"
+        -comment: "New email returns {ok:true, position:int, is_founder:true, spots_left_for_founders:int}. Duplicate email returns {already_registered:true, position:int}. /api/early-access/count returns {signups:int, founders_left:int}. All good."
+
+  - task: "Translation — POST /api/translate & PUT /api/auth/language"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Uses Gemini via emergent_integrations to translate generated resumes/cover letters into Spanish/French/Tagalog. Stores user language preference."
+        -working: true
+        -agent: "testing"
+        -comment: "POST /api/translate works: es → 'Oficial de policía con 10 años de experiencia', fr → 'Policier avec 10 ans d'expérience', tl → 'Pulis na may 10 taong karanasan'. en returns input unchanged. xx returns 400 Unsupported language. PUT /api/auth/language es returns {language:es}; GET /api/auth/me then shows language=es. Invalid xx returns 400. All good."
+
+  - task: "Landing Page hosting — GET /landing & GET /api/landing"
+    implemented: true
+    working: false
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "low"
+    needs_retesting: true
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "Serves landing-page.html. Verified manually — 200 OK, 454 lines of HTML. Form is wired client-side to /api/early-access."
+        -working: false
+        -agent: "testing"
+        -comment: "GET /landing via the EXTERNAL URL returns 404 because the Kubernetes ingress only routes /api/* to the backend (any non-/api path is served by the frontend). GET /landing WORKS on localhost:8001 (confirmed 200) but CANNOT be reached from the public preview URL. GET /api/landing WORKS externally (200) and is the only viable public route. Main agent should either (a) drop the top-level /landing route since it can't be hit from outside and update the landing-page reference to /api/landing, or (b) rely on deployment-specific routing. In production under this ingress, /api/landing is the correct public URL."
+
+frontend:
+  - task: "Jobs Tab — Find Me Jobs + Match Score + Filters"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/jobs.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Replaced /jobs fetch with /jobs/matches (returns ranked matches). Added Find Me Jobs button (calls /find-me-jobs to refresh + rank live). Added category filter chips. Match % colored badge: 80+ green, 65-79 amber, <65 gray."
+
+  - task: "Profile Tab — Language Selector + Find Me Jobs CTA"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/profile.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Added Find Me Jobs button below subscription box. Added LanguageSelector (EN/ES/FR/TL flags) calling /auth/language. Updated subscription label to use new free_jobs_left field."
+
+  - task: "Generated Doc — Translate Buttons (ES/FR/TL)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/generated/[id].tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        -working: "NA"
+        -agent: "main"
+        -comment: "Added translate row above delete button. Each button calls /translate then PUT /ai/generated/{id} to persist translated text. Spanish/French/Tagalog supported."
+
+metadata:
+  created_by: "main_agent"
+  version: "2.0"
+  test_sequence: 1
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "AI Match Scoring — GET /api/jobs/matches & POST /api/jobs/find-me-jobs"
+    - "Landing Page hosting — GET /landing & GET /api/landing"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+    -agent: "main"
+    -message: |
+      Implemented full feature batch on top of existing app:
+      1) Live job crawler hitting 4 free sources (2 work without keys: The Muse, Remotive).
+      2) AI matching with heuristic scorer (no LLM cost) + Find Me Jobs button.
+      3) Paywall switched to per-job model (3 unique jobs free, unlimited regenerations on those jobs).
+      4) Early-access landing page wired end-to-end (verified working).
+      5) Translation infra for resumes/cover letters via Gemini.
+      Need backend testing to verify: jobs/refresh returns expected sources struct, jobs/matches returns ranked results, generate-resume enforces FREE_JOB_LIMIT, translate returns valid Spanish/French/Tagalog output.
+      Admin: admin@publicsafety.app / Admin@2026 (now is_premium=True so won't trigger paywall — create a test user for paywall tests).
+    -agent: "testing"
+    -message: |
+      Ran full backend test suite via /app/backend_test.py (hits external URL). 29/31 checks passed. Two issues:
+
+      1) CRITICAL — GET /api/jobs/matches returns 404 "Job not found". Route-ordering bug: @api_router.get("/jobs/{job_id}") at line 455 is declared BEFORE @api_router.get("/jobs/matches") at line 1176, so FastAPI matches 'matches' as a job_id. POST /api/jobs/find-me-jobs works fine (different HTTP method). Fix: declare the /jobs/matches (and /jobs/refresh, /jobs/find-me-jobs) routes BEFORE the /jobs/{job_id} route, OR move these static paths into a different prefix like /jobs/matches.list. Do NOT rename the public path — move the declaration order instead.
+
+      2) MEDIUM — GET /landing (no /api prefix) returns 404 on the external URL because the Kubernetes ingress only routes /api/* to the backend; any other path is served by the frontend bundle. The internal localhost:8001/landing works (200). Externally /api/landing works (200). Recommend using /api/landing as the canonical public URL and updating any references that point to /landing.
+
+      All other new endpoints verified working:
+      - POST /api/jobs/refresh → {fetched:1, inserted:0, sources:{themuse:true, remotive:true, usajobs:false, adzuna:false}}
+      - POST /api/jobs/find-me-jobs → {refreshed:0, matches:[13 items with {job, match_score, reason}]} sorted desc
+      - Paywall: first 3 unique job_ids succeed, 4th NEW job 402 'Free limit reached (3 jobs)...', regenerating same job_id returns 200 (no 402). Same logic for cover-letter.
+      - /api/auth/me correctly reports jobs_tailored and free_jobs_left (0 after 3 jobs).
+      - Translation es/fr/tl via Gemini all produced correct translations, en is no-op, xx → 400.
+      - PUT /api/auth/language persists; /auth/me reflects it.
+      - POST /api/early-access new + duplicate + /count all correct.
+      - Regression: signup/login/me, /api/jobs (13 ≥ 12), /api/profile GET+PUT all pass.

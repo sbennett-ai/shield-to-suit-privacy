@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shield To Suit — $100K+ Public Safety Career App</title>
+<meta name="description" content="Built by a 23-year cop. AI job-finder for law enforcement, fire, EMS, and federal agents. $100K+ jobs only. Indeed and LinkedIn don't speak our language.">
+<style>
+  *,*::before,*::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: #050505;
+    color: #e5e5e5;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+  .hero {
+    min-height: 100vh;
+    background: radial-gradient(ellipse at 30% 40%, #0a1f4d 0%, #050505 70%);
+    padding: 60px 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    position: relative;
+  }
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(45deg, transparent 49%, rgba(37,99,235,0.05) 50%, transparent 51%);
+    background-size: 50px 50px;
+    pointer-events: none;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(37,99,235,0.15);
+    color: #60a5fa;
+    border: 1px solid #2563eb;
+    padding: 8px 16px;
+    border-radius: 100px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    margin-bottom: 24px;
+  }
+  h1 {
+    font-size: clamp(36px, 8vw, 72px);
+    font-weight: 900;
+    letter-spacing: 1px;
+    line-height: 1.1;
+    margin-bottom: 24px;
+    color: #fff;
+  }
+  h1 .accent { color: #2563eb; }
+  .subhead {
+    font-size: clamp(18px, 3vw, 24px);
+    color: #cbd5e1;
+    max-width: 720px;
+    margin-bottom: 32px;
+    line-height: 1.4;
+  }
+  .author {
+    color: #94a3b8;
+    font-size: 14px;
+    margin-bottom: 48px;
+    font-style: italic;
+  }
+  .author strong { color: #fff; font-style: normal; }
+  .form-card {
+    background: rgba(15,17,21,0.85);
+    border: 1px solid #2563eb;
+    border-radius: 16px;
+    padding: 32px;
+    max-width: 480px;
+    width: 100%;
+    backdrop-filter: blur(10px);
+    margin-bottom: 16px;
+  }
+  .form-title {
+    color: #2563eb;
+    font-size: 14px;
+    letter-spacing: 2px;
+    font-weight: 800;
+    margin-bottom: 8px;
+  }
+  .form-sub {
+    color: #cbd5e1;
+    font-size: 16px;
+    margin-bottom: 24px;
+  }
+  .form-sub strong { color: #fff; }
+  input[type="email"], input[type="text"] {
+    width: 100%;
+    background: #050505;
+    border: 1px solid #1f2937;
+    border-radius: 8px;
+    color: #fff;
+    padding: 16px 20px;
+    font-size: 16px;
+    margin-bottom: 12px;
+    font-family: inherit;
+  }
+  input[type="email"]:focus, input[type="text"]:focus {
+    outline: none;
+    border-color: #2563eb;
+  }
+  select {
+    width: 100%;
+    background: #050505;
+    border: 1px solid #1f2937;
+    border-radius: 8px;
+    color: #fff;
+    padding: 16px 20px;
+    font-size: 16px;
+    margin-bottom: 12px;
+    font-family: inherit;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+  button[type="submit"] {
+    width: 100%;
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    padding: 18px;
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    border-radius: 8px;
+    cursor: pointer;
+    margin-top: 8px;
+    transition: background 0.2s;
+  }
+  button[type="submit"]:hover { background: #1e40af; }
+  .privacy-note {
+    color: #6b7280;
+    font-size: 12px;
+    margin-top: 16px;
+    text-align: center;
+  }
+  .stats {
+    display: flex;
+    gap: 32px;
+    justify-content: center;
+    margin-top: 32px;
+    flex-wrap: wrap;
+  }
+  .stat {
+    text-align: center;
+  }
+  .stat-num {
+    color: #2563eb;
+    font-size: 28px;
+    font-weight: 900;
+  }
+  .stat-label {
+    color: #94a3b8;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    font-weight: 700;
+  }
+  section {
+    padding: 80px 24px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  section h2 {
+    font-size: clamp(28px, 5vw, 42px);
+    color: #fff;
+    margin-bottom: 12px;
+    font-weight: 900;
+    letter-spacing: 1px;
+  }
+  section h2 .accent { color: #dc2626; }
+  section .sub { color: #94a3b8; margin-bottom: 48px; font-size: 18px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 24px;
+  }
+  .card {
+    background: #0f1115;
+    border: 1px solid #1f2937;
+    border-radius: 12px;
+    padding: 28px;
+  }
+  .card-title { color: #2563eb; font-size: 14px; letter-spacing: 1.5px; font-weight: 800; margin-bottom: 12px; }
+  .card-body { color: #d1d5db; font-size: 15px; }
+  .card-icon { font-size: 32px; margin-bottom: 16px; }
+  .vs {
+    background: linear-gradient(135deg, #0f1115 0%, #1a1d2e 100%);
+    border: 1px solid #2563eb;
+    border-radius: 16px;
+    padding: 32px;
+    margin: 24px 0;
+  }
+  .vs-row {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 16px;
+    align-items: center;
+    padding: 16px 0;
+    border-bottom: 1px solid #1f2937;
+  }
+  .vs-row:last-child { border-bottom: none; }
+  .vs-row > div:first-child { color: #f87171; text-align: right; font-size: 14px; }
+  .vs-row > div:nth-child(2) { color: #6b7280; font-weight: 700; font-size: 12px; }
+  .vs-row > div:last-child { color: #34d399; font-size: 14px; font-weight: 600; }
+  footer {
+    text-align: center;
+    padding: 40px 24px;
+    color: #6b7280;
+    font-size: 13px;
+    border-top: 1px solid #1f2937;
+  }
+  footer a { color: #60a5fa; }
+  .scroll-hint {
+    color: #6b7280;
+    font-size: 12px;
+    letter-spacing: 2px;
+    font-weight: 700;
+    margin-top: 24px;
+    animation: bounce 2s infinite;
+  }
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <div class="badge">★ FOUNDING 100 — FREE PREMIUM FOR LIFE ★</div>
+  <h1>SHIELD<span class="accent"> </span>TO SUIT</h1>
+  <p class="subhead">
+    The job app for cops, firefighters, EMS, and federal agents who'd rather eat their pension than open Indeed one more time.
+  </p>
+  <p class="author">
+    Built by <strong>a 23-year cop</strong> who got tired of being insulted by LinkedIn.
+  </p>
+
+  <div class="form-card">
+    <p class="form-title">★ EARLY ACCESS ★</p>
+    <p class="form-sub">First <strong>100 sign-ups</strong> get <strong>Premium FREE for life</strong>. After that it's $3.99/mo. Don't miss this.</p>
+
+    <!-- Wired directly to Shield To Suit backend at /api/early-access -->
+    <form id="early-access-form" novalidate>
+      <input id="ea-name" name="name" type="text" placeholder="Your Name (optional)" />
+      <input id="ea-email" name="email" type="email" placeholder="Your email — get in line" required />
+      <select id="ea-role" name="role" required>
+        <option value="">I am a...</option>
+        <option>Police Officer</option>
+        <option>Sergeant / Lieutenant / Captain</option>
+        <option>Detective / Investigator</option>
+        <option>Federal Agent</option>
+        <option>Firefighter</option>
+        <option>Fire Officer</option>
+        <option>EMT / Paramedic</option>
+        <option>Corrections Officer</option>
+        <option>Border Patrol / CBP</option>
+        <option>Veteran transitioning to LE</option>
+        <option>Police academy student</option>
+        <option>Other public safety</option>
+      </select>
+      <button type="submit" id="ea-submit">RESERVE MY SPOT</button>
+      <p id="ea-result" style="display:none; margin-top:12px; padding:12px; border-radius:8px; text-align:center; font-weight:700;"></p>
+    </form>
+    <p class="privacy-note">Zero spam. Zero data selling. One launch email. <a href="/api/privacy" style="color:#60a5fa;">Privacy policy</a>.</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-num" id="stat-signups">—</div><div class="stat-label">EARLY SIGNUPS</div></div>
+    <div class="stat"><div class="stat-num" id="stat-spots">100</div><div class="stat-label">FOUNDER SPOTS LEFT</div></div>
+    <div class="stat"><div class="stat-num">$100K+</div><div class="stat-label">MIN SALARY</div></div>
+  </div>
+
+  <p class="scroll-hint">SCROLL ▼</p>
+</div>
+
+<section>
+  <h2>WHY THIS <span class="accent">EXISTS</span></h2>
+  <p class="sub">23 years on the badge. Looked into a federal LE position last year. Indeed showed me a 'perfect match' for McDonald's night shift manager, $14/hr. Yeah. So I built this.</p>
+
+  <div class="grid">
+    <div class="card">
+      <div class="card-icon">🎯</div>
+      <p class="card-title">$100K+ ONLY</p>
+      <p class="card-body">No more $14/hr "law enforcement opportunities." We filter every job to a hard floor of $100,000 minimum. If it's not real money, it's not on this app.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon">🛡️</div>
+      <p class="card-title">WE SPEAK YOUR LANGUAGE</p>
+      <p class="card-body">POST. EMT-B. ICS-300. NREMT. FLETC. DD-214. The AI was trained on actual public safety credentials, not generic corporate buzzword soup. Your 23 years of patrol won't get translated into "customer service experience" here.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon">⚡</div>
+      <p class="card-title">AI WRITES YOUR RESUME</p>
+      <p class="card-body">Upload your transcripts and certs. AI scans them. Pick a job. AI writes you an ATS-optimized resume tailored to that exact agency. 30 seconds. Print it. Send it. Done.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon">🚔</div>
+      <p class="card-title">ONE-TAP APPLY</p>
+      <p class="card-body">No middleman. No "Connect with recruiter." Just a button that opens the official agency portal — LAPD, FBI, DEA, FDNY. Apply directly. Like an adult.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon">🖨️</div>
+      <p class="card-title">PRINTABLE & SHAREABLE</p>
+      <p class="card-body">Print any resume or cover letter directly from the app. Share as PDF. Email it. AirDrop it. Save it for your file cabinet because you're not throwing 23 years of paperwork in the cloud.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon">🔒</div>
+      <p class="card-title">ZERO DATA SELLING</p>
+      <p class="card-body">Your resume isn't getting blasted to 47 recruiters who don't know what a Sergeant does. We don't sell anything to anyone. Privacy policy in plain English. If LinkedIn is the bar, the bar is in hell.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>SHIELD TO SUIT vs. <span class="accent">EVERYONE ELSE</span></h2>
+  <p class="sub">A side-by-side that explains why your sergeant won't shut up about us.</p>
+
+  <div class="vs">
+    <div class="vs-row">
+      <div>"Customer Engagement Specialist — $42K"</div>
+      <div>VS</div>
+      <div>FBI Special Agent — $102-160K</div>
+    </div>
+    <div class="vs-row">
+      <div>$39/mo Premium that connects you to nobody</div>
+      <div>VS</div>
+      <div>Free download. $3.99/mo only if you want unlimited AI</div>
+    </div>
+    <div class="vs-row">
+      <div>"Have you considered a Walmart greeter role?"</div>
+      <div>VS</div>
+      <div>"You qualify for 8 federal contractor positions $130K+"</div>
+    </div>
+    <div class="vs-row">
+      <div>Made by a tech bro in Silicon Valley</div>
+      <div>VS</div>
+      <div>Made by a 23-year street cop in his off-hours</div>
+    </div>
+    <div class="vs-row">
+      <div>Sells your data to recruiters who ghost you</div>
+      <div>VS</div>
+      <div>We don't sell a damn thing to anyone</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>HOW IT <span class="accent">WORKS</span></h2>
+  <p class="sub">Three steps. Sign up. Upload. Apply.</p>
+
+  <div class="grid">
+    <div class="card">
+      <div class="card-icon">1️⃣</div>
+      <p class="card-title">SIGN UP — 30 SECONDS</p>
+      <p class="card-body">Email + password. We don't ask for your social, your fingerprints, or your blood type. (Yet.)</p>
+    </div>
+    <div class="card">
+      <div class="card-icon">2️⃣</div>
+      <p class="card-title">UPLOAD CREDENTIALS</p>
+      <p class="card-body">Drop in your transcripts, certifications, training records, DD-214. AI extracts every skill. Builds your profile in 60 seconds.</p>
+    </div>
+    <div class="card">
+      <div class="card-icon">3️⃣</div>
+      <p class="card-title">PICK & APPLY</p>
+      <p class="card-body">Browse $100K+ jobs. Tap one. AI tailors your resume + cover letter for that exact agency. Hit Print or Apply. That's it.</p>
+    </div>
+  </div>
+</section>
+
+<section style="text-align:center;">
+  <h2>READY TO <span class="accent">GO?</span></h2>
+  <p class="sub">First 100 founding members get Premium free for life. After that, you'll wish you'd signed up.</p>
+  <a href="#" onclick="window.scrollTo({top:0,behavior:'smooth'});return false;" style="display:inline-block;background:#2563eb;color:#fff;padding:18px 36px;border-radius:8px;font-weight:900;letter-spacing:2px;text-decoration:none;font-size:16px;">RESERVE MY SPOT ↑</a>
+</section>
+
+<footer>
+  <p>Shield To Suit • Built by cops, for cops</p>
+  <p>Not affiliated with any agency, department, or government entity. We just have your back.</p>
+  <p style="margin-top:8px;"><a href="/api/privacy">Privacy Policy</a></p>
+</footer>
+
+<script>
+  // Configurable backend URL: defaults to same origin (works when served from same domain as backend).
+  // Override by setting <meta name="api-base" content="https://your-backend-host"> in <head>.
+  const meta = document.querySelector('meta[name="api-base"]');
+  const API_BASE = (meta && meta.content) || "";
+
+  async function refreshCounts() {
+    try {
+      const r = await fetch(API_BASE + "/api/early-access/count");
+      if (!r.ok) return;
+      const data = await r.json();
+      document.getElementById("stat-signups").textContent = data.signups || 0;
+      document.getElementById("stat-spots").textContent = data.founders_left ?? 100;
+    } catch (e) { /* silent */ }
+  }
+  refreshCounts();
+
+  document.getElementById("early-access-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const btn = document.getElementById("ea-submit");
+    const result = document.getElementById("ea-result");
+    btn.disabled = true;
+    btn.textContent = "RESERVING...";
+    const payload = {
+      email: document.getElementById("ea-email").value.trim(),
+      name: document.getElementById("ea-name").value.trim(),
+      role: document.getElementById("ea-role").value,
+      source: "landing-page",
+    };
+    try {
+      const r = await fetch(API_BASE + "/api/early-access", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await r.json();
+      result.style.display = "block";
+      if (data.already_registered) {
+        result.style.background = "rgba(96,165,250,0.15)";
+        result.style.color = "#60a5fa";
+        result.textContent = `You're already on the list (#${data.position}). We'll email you at launch.`;
+      } else if (data.is_founder) {
+        result.style.background = "rgba(52,211,153,0.15)";
+        result.style.color = "#34d399";
+        result.textContent = `🛡️ FOUNDER #${data.position} CONFIRMED. Premium FREE for life. ${data.spots_left_for_founders} spots left.`;
+      } else {
+        result.style.background = "rgba(96,165,250,0.15)";
+        result.style.color = "#60a5fa";
+        result.textContent = `You're #${data.position} in line. Founder spots filled — but you'll get launch access.`;
+      }
+      btn.textContent = "✓ RESERVED";
+      refreshCounts();
+    } catch (e) {
+      result.style.display = "block";
+      result.style.background = "rgba(248,113,113,0.15)";
+      result.style.color = "#f87171";
+      result.textContent = "Couldn't reach the server. Try again in a sec.";
+      btn.disabled = false;
+      btn.textContent = "RESERVE MY SPOT";
+    }
+  });
+</script>
+
+</body>
+</html>

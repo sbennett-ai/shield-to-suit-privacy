@@ -7,6 +7,7 @@ import {
   StyleSheet,
   RefreshControl,
   ActivityIndicator,
+  Alert,
 } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -27,41 +28,65 @@ type Job = {
   apply_url: string;
 };
 
+type Match = { job: Job; match_score: number; reason: string };
+
+const CATEGORIES = ["All", "Law Enforcement", "Federal Law Enforcement", "Fire / EMS", "Corrections"];
+
 export default function JobsScreen() {
   const router = useRouter();
-  const [jobs, setJobs] = useState<Job[]>([]);
+  const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [crawling, setCrawling] = useState(false);
+  const [filter, setFilter] = useState<string>("All");
 
   const load = useCallback(async () => {
     try {
-      const res = await api.get("/jobs");
-      setJobs(res.data);
+      const res = await api.get("/jobs/matches");
+      setMatches(res.data || []);
+    } catch (e) {
+      // fallback for unauthenticated
+      try {
+        const res = await api.get("/jobs");
+        setMatches((res.data || []).map((j: Job) => ({ job: j, match_score: 0, reason: "" })));
+      } catch {}
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      load();
-    }, [load])
-  );
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useEffect(() => { load(); }, [load]);
 
   const onRefresh = () => {
     setRefreshing(true);
     load();
   };
 
+  const findMeJobs = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setCrawling(true);
+    try {
+      const res = await api.post("/jobs/find-me-jobs");
+      setMatches(res.data.matches || []);
+      Alert.alert(
+        "Live Search Complete",
+        `Pulled ${res.data.refreshed} new jobs and ranked them against your profile.`,
+      );
+    } catch (e: any) {
+      Alert.alert("Search failed", e?.response?.data?.detail || "Try again");
+    } finally {
+      setCrawling(false);
+    }
+  };
+
   const openJob = (id: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     router.push(`/job/${id}`);
   };
+
+  const filtered = matches.filter(m => filter === "All" || m.job.category === filter);
 
   if (loading) {
     return (
@@ -76,7 +101,7 @@ export default function JobsScreen() {
       <View style={styles.statsBar}>
         <View>
           <Text style={styles.statsLabel}>OPEN POSITIONS</Text>
-          <Text style={styles.statsValue}>{jobs.length}</Text>
+          <Text style={styles.statsValue}>{filtered.length}</Text>
         </View>
         <View>
           <Text style={styles.statsLabel}>FILTER</Text>
@@ -88,9 +113,42 @@ export default function JobsScreen() {
         </View>
       </View>
 
+      <TouchableOpacity
+        testID="find-me-jobs-btn"
+        onPress={findMeJobs}
+        activeOpacity={0.85}
+        disabled={crawling}
+        style={styles.findBtn}
+      >
+        {crawling ? (
+          <ActivityIndicator color={colors.textInverse} />
+        ) : (
+          <>
+            <Ionicons name="sparkles" size={16} color={colors.textInverse} />
+            <Text style={styles.findText}>FIND ME JOBS — LIVE SEARCH</Text>
+          </>
+        )}
+      </TouchableOpacity>
+
+      <View style={styles.filterRow}>
+        {CATEGORIES.map((c) => (
+          <TouchableOpacity
+            key={c}
+            testID={`filter-${c}`}
+            onPress={() => setFilter(c)}
+            style={[styles.chip, filter === c && styles.chipActive]}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.chipText, filter === c && styles.chipTextActive]} numberOfLines={1}>
+              {c.toUpperCase()}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
       <FlatList
-        data={jobs}
-        keyExtractor={(item) => item.id}
+        data={filtered}
+        keyExtractor={(item) => item.job.id}
         contentContainerStyle={{ padding: spacing.md, gap: spacing.md, paddingBottom: 80 }}
         refreshControl={
           <RefreshControl
@@ -100,34 +158,48 @@ export default function JobsScreen() {
           />
         }
         renderItem={({ item }) => {
-          const accent = categoryColor(item.category);
+          const accent = categoryColor(item.job.category);
           const isFire = accent === colors.fire;
+          const score = item.match_score;
           return (
             <TouchableOpacity
-              testID={`job-card-${item.id}`}
-              onPress={() => openJob(item.id)}
+              testID={`job-card-${item.job.id}`}
+              onPress={() => openJob(item.job.id)}
               activeOpacity={0.85}
               style={[styles.card, { borderLeftColor: accent, borderLeftWidth: 4 }]}
             >
               <View style={styles.cardHeader}>
-                <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
-                <Ionicons
-                  name={isFire ? "flame" : "shield-checkmark"}
-                  size={18}
-                  color={accent}
-                />
+                <Text style={styles.cardTitle} numberOfLines={2}>{item.job.title}</Text>
+                {score > 0 && (
+                  <View style={[
+                    styles.scoreBadge,
+                    { backgroundColor: score >= 80 ? "#10B981" : score >= 65 ? "#F59E0B" : "#6B7280" }
+                  ]}>
+                    <Text style={styles.scoreText}>{score}%</Text>
+                  </View>
+                )}
               </View>
-              <Text style={styles.agency}>{item.agency}</Text>
+              <Text style={styles.agency}>{item.job.agency}</Text>
               <View style={styles.row}>
                 <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
-                <Text style={styles.meta}>{item.location}</Text>
+                <Text style={styles.meta}>{item.job.location}</Text>
               </View>
+              {!!item.reason && (
+                <Text style={styles.reason} numberOfLines={1}>{item.reason}</Text>
+              )}
               <View style={styles.salaryRow}>
                 <Text style={[styles.salary, { color: accent }]}>
-                  ${(item.salary_min / 1000).toFixed(0)}K – ${(item.salary_max / 1000).toFixed(0)}K
+                  ${(item.job.salary_min / 1000).toFixed(0)}K – ${(item.job.salary_max / 1000).toFixed(0)}K
                 </Text>
-                <View style={[styles.badge, { borderColor: accent, backgroundColor: accent + "22" }]}>
-                  <Text style={[styles.badgeText, { color: accent }]}>{item.category.toUpperCase()}</Text>
+                <View style={styles.row}>
+                  <Ionicons
+                    name={isFire ? "flame" : "shield-checkmark"}
+                    size={14}
+                    color={accent}
+                  />
+                  <View style={[styles.badge, { borderColor: accent, backgroundColor: accent + "22" }]}>
+                    <Text style={[styles.badgeText, { color: accent }]}>{item.job.category.toUpperCase()}</Text>
+                  </View>
                 </View>
               </View>
             </TouchableOpacity>
@@ -136,7 +208,7 @@ export default function JobsScreen() {
         ListEmptyComponent={
           <View style={styles.empty}>
             <Ionicons name="search" size={48} color={colors.textSecondary} />
-            <Text style={styles.emptyText}>No jobs found</Text>
+            <Text style={styles.emptyText}>No jobs in this filter — try "All" or hit Find Me Jobs</Text>
           </View>
         }
       />
@@ -158,6 +230,40 @@ const styles = StyleSheet.create({
   },
   statsLabel: { color: colors.textSecondary, fontSize: 10, letterSpacing: 1.5, fontWeight: "700" },
   statsValue: { color: colors.textPrimary, fontSize: 16, fontWeight: "900", marginTop: 4 },
+  findBtn: {
+    flexDirection: "row",
+    backgroundColor: colors.primary,
+    marginHorizontal: spacing.md,
+    marginTop: spacing.md,
+    paddingVertical: 14,
+    borderRadius: radius.sm,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    minHeight: 48,
+  },
+  findText: { color: colors.textInverse, fontWeight: "900", letterSpacing: 1.5, fontSize: 12 },
+  filterRow: {
+    flexDirection: "row",
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
+    gap: 6,
+    flexWrap: "wrap",
+  },
+  chip: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 100,
+    backgroundColor: colors.surfaceElevated,
+    borderColor: colors.border,
+    borderWidth: 1,
+  },
+  chipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  chipText: { color: colors.textSecondary, fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
+  chipTextActive: { color: colors.textInverse },
   card: {
     backgroundColor: colors.surface,
     borderColor: colors.border,
@@ -168,9 +274,18 @@ const styles = StyleSheet.create({
   },
   cardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 },
   cardTitle: { color: colors.textPrimary, fontSize: 17, fontWeight: "800", flex: 1 },
+  scoreBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 100,
+    minWidth: 44,
+    alignItems: "center",
+  },
+  scoreText: { color: "#fff", fontWeight: "900", fontSize: 11 },
   agency: { color: colors.textSecondary, fontSize: 14 },
   row: { flexDirection: "row", alignItems: "center", gap: 4 },
   meta: { color: colors.textSecondary, fontSize: 13 },
+  reason: { color: colors.primary, fontSize: 11, fontStyle: "italic", marginTop: 2 },
   salaryRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -191,5 +306,5 @@ const styles = StyleSheet.create({
   },
   badgeText: { color: colors.textSecondary, fontSize: 9, fontWeight: "700", letterSpacing: 1 },
   empty: { alignItems: "center", justifyContent: "center", padding: spacing.xl, gap: 12 },
-  emptyText: { color: colors.textSecondary, fontSize: 14 },
+  emptyText: { color: colors.textSecondary, fontSize: 14, textAlign: "center" },
 });
