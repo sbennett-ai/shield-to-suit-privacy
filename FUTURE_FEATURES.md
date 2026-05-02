@@ -170,6 +170,30 @@ Add:
 - "Find Me Jobs" button on profile screen
 - Match % score on each job card
 
+## 2. Multi-Language Support (Internationalization)
+**Goal:** Translate the app UI + AI-generated resumes into multiple languages.
+
+**Approach:** Use Gemini (already have via Emergent LLM key) — free, context-aware, better than Google Translate for public safety jargon.
+
+**Languages to add (in order of US market impact):**
+1. 🇲🇽 Spanish — 60M+ Spanish speakers, huge Latino LE/Fire population
+2. 🇨🇦 French — Quebec, RCMP francophone
+3. 🇵🇭 Tagalog — large Filipino LE community in US
+4. 🇰🇷 Korean — Korean-American officers
+5. 🇧🇷 Portuguese — Brazilian market entry
+6. 🇩🇪 German, 🇮🇹 Italian, 🇨🇳 Mandarin — international expansion
+
+**Implementation:**
+- AsyncStorage stores user's language preference
+- UI strings loaded from per-language JSON dictionaries
+- AI resumes generated in user's selected language via Gemini
+- Job descriptions auto-translated on demand
+- Smart preserve: "POST certification", "EMT-B", agency names stay in English
+
+**Cost:** $0 with current Emergent LLM key
+**Estimated build time:** 4-6 hours when prioritized
+
+
 ## 2. Other Ideas to Consider
 - "Promote my profile" — premium users get profile featured to recruiters
 - Resume templates (chose layout/style)
