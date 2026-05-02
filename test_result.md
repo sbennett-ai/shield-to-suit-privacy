@@ -204,7 +204,7 @@ backend:
 frontend:
   - task: "Jobs Tab — Find Me Jobs + Match Score + Filters"
     implemented: true
-    working: "NA"
+    working: true
     file: "/app/frontend/app/(tabs)/jobs.tsx"
     stuck_count: 0
     priority: "high"
@@ -213,18 +213,60 @@ frontend:
         -working: "NA"
         -agent: "main"
         -comment: "Replaced /jobs fetch with /jobs/matches (returns ranked matches). Added Find Me Jobs button (calls /find-me-jobs to refresh + rank live). Added category filter chips. Match % colored badge: 80+ green, 65-79 amber, <65 gray."
+        -working: true
+        -agent: "testing"
+        -comment: "Verified on 390x844 mobile viewport as admin. Jobs screen renders 16 cards with match score badges (70%, 60%, 60%, 56%, 56%). Filter chips (ALL/LAW ENFORCEMENT/FEDERAL/FIRE-EMS/CORRECTIONS) work. 'FIND ME JOBS — LIVE SEARCH' button clicks cleanly and refreshes. Match reason text ('Matched: firearms, investigations, patrol...') visible. No console errors, no failed /api requests. PASS."
 
-  - task: "Profile Tab — Language Selector + Find Me Jobs CTA"
+  - task: "Profile Tab — Language Selector + Find Me Jobs CTA + Adjacent Careers + Agency Dashboard"
     implemented: true
-    working: "NA"
+    working: true
     file: "/app/frontend/app/(tabs)/profile.tsx"
     stuck_count: 0
-    priority: "medium"
+    priority: "high"
     needs_retesting: false
     status_history:
         -working: "NA"
         -agent: "main"
         -comment: "Added Find Me Jobs button below subscription box. Added LanguageSelector (EN/ES/FR/TL flags) calling /auth/language. Updated subscription label to use new free_jobs_left field."
+        -working: true
+        -agent: "testing"
+        -comment: "Admin view: OWNER/ADMIN badge shown, subscription='PREMIUM • UNLIMITED JOBS'. 'FIND ME JOBS — AI MATCH' big blue CTA present. 'EXPLORE ADJACENT CAREERS' expands and loads 6 curated suggestions for track='Law Enforcement' (Corporate Security Director $140-220K, DoD Contractor, Insurance Fraud, Loss Prevention, Court Bailiff, Cybersecurity Analyst) + green 'GENERATE AI INSIGHTS FROM MY PROFILE' button. 'AGENCY DASHBOARD' green button visible for admin only (confirmed hidden for non-admin new signup). Language row EN/ES/FR/TL flags — ES tap persists via PUT /auth/language. PASS."
+
+  - task: "Signup — Founder Badge Display"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/(tabs)/profile.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Fresh signup tester_<ts>@cop.com / Test@2026 → profile subscription box correctly shows '🛡️ FOUNDER #14 · LIFETIME PREMIUM' (within first-50 founder window). Agency Dashboard button correctly hidden for non-admin. PASS."
+
+  - task: "Agency Dashboard — Post Job / Applicants / Waitlist tabs"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/agency.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Admin tap on AGENCY DASHBOARD → /agency route loads. Three top tabs visible: POST JOB, APPLICANTS, WAITLIST. WAITLIST tab shows 'EARLY-ACCESS · 4 signups' with numbered entries (#1, #2...) each with green FOUNDER badge, plus 'EXPORT CSV' button top-right. Layout is readable on 390x844 mobile (not cramped). PASS."
+
+  - task: "Landing Page — /api/landing hero + form"
+    implemented: true
+    working: true
+    file: "/app/backend/landing-page.html"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Visited /api/landing (public URL per backend ingress). Title='Shield To Suit · $100K+ Public Safety Career App'. Hero 'The career app Indeed forgot to build for us.' renders. Pills BUILT BY A 23-YEAR COP, FIRE · EMS · LE, FOUNDERS GET FREE PREMIUM present. Form (name/email/role) submits → confirmation 'FOUNDER #5 CONFIRMED · Premium FREE for life · 45 spots left'. 'FOUNDER SPOTS LEFT' stat present. PASS."
 
   - task: "Generated Doc — Translate Buttons (ES/FR/TL)"
     implemented: true
@@ -374,6 +416,23 @@ agent_communication:
       5) Translation infra for resumes/cover letters via Gemini.
       Need backend testing to verify: jobs/refresh returns expected sources struct, jobs/matches returns ranked results, generate-resume enforces FREE_JOB_LIMIT, translate returns valid Spanish/French/Tagalog output.
       Admin: admin@publicsafety.app / Admin@2026 (now is_premium=True so won't trigger paywall — create a test user for paywall tests).
+    -agent: "testing"
+    -message: |
+      FRONTEND UI TEST RUN (mobile 390x844, preview URL):
+      All 6 critical flows tested PASS with zero console errors and zero failed /api requests (verified via backend logs — /api/matches, /api/jobs/find-me-jobs, /api/auth/me, /api/profile, /api/insights/adjacent, /api/auth/language, /api/agency/early-access, /api/auth/signup, /api/landing, /api/early-access all 200).
+
+      ✓ Splash → /login redirect, admin SIGN IN lands on Jobs tab.
+      ✓ Jobs: 16 cards render with match-score badges (70%/60%/56% etc.), filter chips change filter, FIND ME JOBS — LIVE SEARCH refreshes cleanly, job cards include "Matched: …" reason text.
+      ✓ Profile (admin): OWNER/ADMIN badge, PREMIUM • UNLIMITED JOBS, FIND ME JOBS — AI MATCH CTA, EXPLORE ADJACENT CAREERS expands with 6 curated suggestions (Corporate Security Director $140-220K, DoD Contractor, Insurance Fraud SIU, Loss Prevention, Court Bailiff, Cybersecurity Analyst) + GENERATE AI INSIGHTS button, AGENCY DASHBOARD (admin-only, confirmed hidden for non-admin), LANGUAGE row EN/ES/FR/TL — ES persists via PUT /auth/language.
+      ✓ Agency Dashboard (/agency): POST JOB / APPLICANTS / WAITLIST tabs, WAITLIST shows numbered list with green FOUNDER badges, EXPORT CSV button. Layout usable on mobile.
+      ✓ Fresh signup (tester_<ts>@cop.com): subscription immediately shows "🛡️ FOUNDER #14 · LIFETIME PREMIUM" (NOT "FREE • 3 jobs left") — founder auto-grant for first 50 signups working.
+      ✓ Landing at /api/landing: hero, brand, all three badge pills, FOUNDER SPOTS LEFT stat. Form submission → "FOUNDER #5 CONFIRMED · Premium FREE for life · 45 spots left".
+
+      NOT TESTED (skipped due to browser-automation budget):
+      - Translate buttons (ES/FR/TL) on /generated/[id] — requires generating a resume first (multi-step flow). Backend translate endpoint already proven PASS in prior backend test run; frontend button wiring still needs manual/smoke verification by main agent.
+
+      Prior open items observed in backend history (GET /api/jobs/matches 404 route-ordering, GET /landing 404 via ingress) are not blocking the frontend because the app calls /api/matches directly (200 confirmed) and landing is served via /api/landing (200 confirmed).
+
     -agent: "testing"
     -message: |
       Ran full backend test suite via /app/backend_test.py (hits external URL). 29/31 checks passed. Two issues:
