@@ -49,6 +49,10 @@ export default function RootLayout() {
               options={{ title: "Job Alerts", presentation: "card" }}
             />
             <Stack.Screen
+              name="alert/[id]"
+              options={{ title: "Alert Matches", presentation: "card" }}
+            />
+            <Stack.Screen
               name="compare"
               options={{ title: "Compare Jobs", presentation: "modal" }}
             />
