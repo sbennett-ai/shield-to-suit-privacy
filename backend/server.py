@@ -717,6 +717,416 @@ async def update_generated(doc_id: str, payload: dict, user: dict = Depends(get_
     return GeneratedDocOut(**doc)
 
 
+# ---------------------- FREE RESUME / COVER LETTER TEMPLATES ----------------------
+TEMPLATES = {
+    "resume": [
+        {
+            "id": "leo-classic",
+            "title": "Law Enforcement — Classic",
+            "subtitle": "Clean reverse-chronological. Works for patrol, detective, supervisor roles.",
+            "icon": "shield-checkmark",
+            "body": """# {{full_name}}
+{{headline}} · {{city}}, {{state}} · {{phone}} · {{email}}
+
+## Summary
+{{summary}}
+
+## Certifications
+- {{cert_1}}
+- {{cert_2}}
+- {{cert_3}}
+
+## Experience
+
+**{{job_1_title}}** — {{job_1_agency}} ({{job_1_dates}})
+- {{job_1_bullet_1}}
+- {{job_1_bullet_2}}
+- {{job_1_bullet_3}}
+
+**{{job_2_title}}** — {{job_2_agency}} ({{job_2_dates}})
+- {{job_2_bullet_1}}
+- {{job_2_bullet_2}}
+
+## Education
+{{education}}
+
+## Awards & Recognition
+{{awards}}
+""",
+        },
+        {
+            "id": "fed-promotion",
+            "title": "Federal Agent — Promotion-Ready",
+            "subtitle": "Emphasizes clearances, special details, and leadership impact.",
+            "icon": "ribbon",
+            "body": """# {{full_name}}
+{{headline}} · TS/SCI Cleared · {{city}}, {{state}}
+{{phone}} · {{email}}
+
+## Career Profile
+{{summary}}
+
+## Security Clearance
+**Active:** {{clearance_level}} ({{clearance_date}})
+**Polygraph:** {{polygraph_status}}
+
+## Federal Experience
+
+**{{job_1_title}}** — {{job_1_agency}} | GS-{{gs_grade}}, Step {{gs_step}}
+*{{job_1_dates}}*
+- {{job_1_bullet_1}}
+- {{job_1_bullet_2}}
+- {{job_1_bullet_3}}
+
+## Specialized Training
+- {{training_1}}
+- {{training_2}}
+- {{training_3}}
+
+## Education & Credentials
+{{education}}
+
+## Languages / Special Skills
+{{languages}}
+""",
+        },
+        {
+            "id": "fire-officer",
+            "title": "Fire / EMS Officer",
+            "subtitle": "Captains, Battalion Chiefs, EMS Supervisors. Highlights certs and command.",
+            "icon": "flame",
+            "body": """# {{full_name}}
+{{headline}} · {{city}}, {{state}}
+{{phone}} · {{email}}
+
+## Professional Summary
+{{summary}}
+
+## Certifications & Endorsements
+- NFPA Fire Officer {{nfpa_level}}
+- {{cert_2}}
+- {{cert_3}}
+- EMT-{{emt_level}} / Paramedic
+- ICS-100/200/300/400 · NIMS-700
+
+## Operational Experience
+
+**{{job_1_title}}** — {{job_1_agency}} ({{job_1_dates}})
+- Commanded {{job_1_bullet_1}}
+- Led {{job_1_bullet_2}}
+- {{job_1_bullet_3}}
+
+**{{job_2_title}}** — {{job_2_agency}} ({{job_2_dates}})
+- {{job_2_bullet_1}}
+- {{job_2_bullet_2}}
+
+## Education
+{{education}}
+
+## Awards
+{{awards}}
+""",
+        },
+    ],
+    "cover_letter": [
+        {
+            "id": "le-direct",
+            "title": "Law Enforcement — Direct & Confident",
+            "subtitle": "Straight-shooter tone. Best for patrol-to-detective or lateral moves.",
+            "icon": "document-text",
+            "body": """{{full_name}}
+{{phone}} · {{email}}
+
+{{date}}
+
+{{hiring_manager}}
+{{department_name}}
+{{department_address}}
+
+Dear {{hiring_manager}},
+
+I'm applying for the {{position}} position with {{department_name}}. After {{years}} years on the job at {{current_agency}}, I'm ready to bring my experience to a department that takes its mission as seriously as I do.
+
+What I bring:
+- {{strength_1}}
+- {{strength_2}}
+- {{strength_3}}
+
+In my current role I've {{accomplishment_1}}. I've also {{accomplishment_2}} — work that taught me {{lesson}}.
+
+I'd welcome the chance to talk about how I can contribute to {{department_name}}. I can be reached at {{phone}} or {{email}}.
+
+Respectfully,
+
+{{full_name}}
+""",
+        },
+        {
+            "id": "fed-application",
+            "title": "Federal Application — Detailed",
+            "subtitle": "For USAJobs / federal applications where they want narrative answers.",
+            "icon": "shield",
+            "body": """{{full_name}}
+{{phone}} · {{email}}
+
+{{date}}
+
+Hiring Manager
+{{agency_name}}
+RE: Announcement {{announcement_number}} — {{position}}
+
+Dear Hiring Manager,
+
+I am applying for the {{position}} position announced under {{announcement_number}}. With {{years}} years of {{specialty}} experience and an active {{clearance_level}} clearance, I am well prepared to contribute to {{agency_name}}'s mission.
+
+**Qualifications relevant to this announcement:**
+
+{{qualification_1_label}}: {{qualification_1_detail}}
+
+{{qualification_2_label}}: {{qualification_2_detail}}
+
+{{qualification_3_label}}: {{qualification_3_detail}}
+
+**Why this role:**
+{{why_this_role}}
+
+I have attached my OF-306, SF-50 (current grade {{current_grade}}), and supporting documentation through USAJobs. I am available for interview at any time and would be honored to support {{agency_name}}'s mission.
+
+Respectfully,
+
+{{full_name}}
+""",
+        },
+        {
+            "id": "fire-engagement",
+            "title": "Fire / EMS — Mission-Driven",
+            "subtitle": "Heart-forward tone for firefighter and paramedic positions.",
+            "icon": "flame",
+            "body": """{{full_name}}
+{{phone}} · {{email}}
+
+{{date}}
+
+Chief {{chief_name}}
+{{department_name}}
+{{department_address}}
+
+Dear Chief {{chief_name}},
+
+When I started in this profession {{years}} years ago, my goal was simple: be the person other people call when their worst day starts. I'm writing to apply for the {{position}} role with {{department_name}} because of {{specific_reason}}.
+
+What I bring to your crew:
+- {{strength_1}}
+- {{strength_2}}
+- {{strength_3}}
+
+In my current assignment with {{current_agency}}, I've {{accomplishment_1}} and {{accomplishment_2}}. The work I'm proudest of, though, is {{proudest_moment}}.
+
+I'd be honored to ride with your department and would welcome the chance to meet your crew. You can reach me anytime at {{phone}} or {{email}}.
+
+Respectfully,
+
+{{full_name}}
+""",
+        },
+    ],
+}
+
+
+@api_router.get("/templates")
+async def list_templates(type: str = "resume"):
+    if type not in TEMPLATES:
+        raise HTTPException(status_code=400, detail="Invalid type")
+    return [{"id": t["id"], "title": t["title"], "subtitle": t["subtitle"], "icon": t["icon"], "type": type} for t in TEMPLATES[type]]
+
+
+@api_router.get("/templates/{template_id}")
+async def get_template(template_id: str):
+    for type_key, items in TEMPLATES.items():
+        for t in items:
+            if t["id"] == template_id:
+                placeholders = sorted(set(re.findall(r"\{\{([a-z0-9_]+)\}\}", t["body"])))
+                return {**t, "type": type_key, "placeholders": placeholders}
+    raise HTTPException(status_code=404, detail="Template not found")
+
+
+class RenderTemplateRequest(BaseModel):
+    template_id: str
+    fields: dict
+    save: bool = True
+
+
+@api_router.post("/templates/render", response_model=GeneratedDocOut)
+async def render_template(payload: RenderTemplateRequest, user: dict = Depends(get_current_user)):
+    template = None
+    type_key = "resume"
+    for tk, items in TEMPLATES.items():
+        for t in items:
+            if t["id"] == payload.template_id:
+                template = t
+                type_key = tk
+                break
+        if template:
+            break
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+    body = template["body"]
+    profile = await db.profiles.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
+    auto = {
+        "full_name": user.get("full_name", ""),
+        "email": user.get("email", ""),
+        "phone": profile.get("phone", ""),
+        "headline": profile.get("headline", ""),
+        "summary": profile.get("summary", ""),
+        "city": "",
+        "state": "",
+        "date": datetime.now(timezone.utc).strftime("%B %d, %Y"),
+    }
+    for k, v in auto.items():
+        if k not in payload.fields or not payload.fields[k]:
+            payload.fields[k] = v
+    for key, value in payload.fields.items():
+        body = body.replace("{{" + key + "}}", str(value or ""))
+    body = re.sub(r"\{\{[a-z0-9_]+\}\}", "_(fill in)_", body)
+
+    out_id = str(uuid.uuid4())
+    out = {
+        "id": out_id,
+        "user_id": user["id"],
+        "type": type_key,
+        "title": f"{template['title']} — {datetime.now(timezone.utc).strftime('%b %d')}",
+        "content_markdown": body,
+        "content_html": render_resume_html(body, user.get("full_name", "")),
+        "ats_score": 75,
+        "tags": ["template", template["id"]],
+        "job_id": None,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if payload.save:
+        await db.generated_docs.insert_one(out)
+    return GeneratedDocOut(**out)
+
+
+# ---------------------- AI SCAN & IMPROVE (1 free, then $0.99 / Premium unlimited) ----------------------
+class ScanDocumentRequest(BaseModel):
+    content: str
+    document_type: str = "resume"
+    job_id: Optional[str] = None
+
+
+@api_router.post("/ai/scan-document")
+async def scan_document(payload: ScanDocumentRequest, user: dict = Depends(get_current_user)):
+    is_premium = user.get("is_premium", False) or user.get("is_founder", False)
+    scans_used = user.get("ai_scans_used", 0)
+    paid_credits = user.get("scan_credits", 0)
+    free_quota = 1
+    can_use_free = scans_used < free_quota
+    if not is_premium and not can_use_free and paid_credits <= 0:
+        raise HTTPException(
+            status_code=402,
+            detail="Free scan used. Upgrade to Premium ($4.99/mo unlimited) or buy a $0.99 single scan via /api/checkout/scan-credit.",
+        )
+    if len(payload.content.strip()) < 80:
+        raise HTTPException(status_code=400, detail="Paste at least 80 characters of content to scan.")
+
+    job_context = ""
+    if payload.job_id:
+        job = await db.jobs.find_one({"id": payload.job_id}, {"_id": 0})
+        if job:
+            job_context = f"""
+Target role: {job.get('title','')} at {job.get('agency','')}
+Salary: ${job.get('salary_min',0)//1000}K – ${job.get('salary_max',0)//1000}K
+Requirements: {", ".join(job.get('requirements', []))}
+Description excerpt: {(job.get('description','') or '')[:600]}
+"""
+    system = (
+        f"You are an elite ATS resume coach for U.S. public-safety professionals (police, fire, EMS, federal agents). "
+        f"Critique the provided {payload.document_type.replace('_',' ')}. Be brutally honest, specific, actionable. NO vague advice. "
+        "Output JSON ONLY with this exact shape:\n"
+        '{"overall_score": 0-100, "strengths": [str], "weaknesses": [str], "rewrites": [{"before": str, "after": str, "why": str}], "ats_keywords_missing": [str], "next_action": str}'
+    )
+    prompt = f"""{job_context}
+
+Candidate's {payload.document_type.replace('_',' ')}:
+---
+{payload.content[:8000]}
+---
+
+Score it (0-100), list 3-5 strengths, 3-5 weaknesses, give 3 specific BEFORE→AFTER rewrites with reasons, list ATS keywords missing for the target role, and one clear next action."""
+    try:
+        raw = await generate_with_gemini(system, prompt, f"scan-{user['id']}-{uuid.uuid4().hex[:6]}")
+        import json as _json
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.MULTILINE)
+        parsed = _json.loads(cleaned)
+    except Exception as e:
+        logger.warning(f"scan parse failed: {e}")
+        raise HTTPException(status_code=500, detail="AI scan failed — try again in a sec.")
+
+    # Decrement credits or increment used count
+    if not is_premium and not can_use_free:
+        await db.users.update_one({"id": user["id"]}, {"$inc": {"scan_credits": -1}})
+    else:
+        await db.users.update_one({"id": user["id"]}, {"$inc": {"ai_scans_used": 1}})
+
+    scan_doc = {
+        "id": str(uuid.uuid4()),
+        "user_id": user["id"],
+        "document_type": payload.document_type,
+        "job_id": payload.job_id,
+        "result": parsed,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.scans.insert_one(scan_doc)
+    return {"scan_id": scan_doc["id"], "result": parsed}
+
+
+@api_router.get("/ai/scan-status")
+async def scan_status(user: dict = Depends(get_current_user)):
+    is_premium = user.get("is_premium", False) or user.get("is_founder", False)
+    scans_used = user.get("ai_scans_used", 0)
+    paid_credits = user.get("scan_credits", 0)
+    free_remaining = max(0, 1 - scans_used)
+    return {
+        "is_premium": is_premium,
+        "scans_used": scans_used,
+        "free_remaining": free_remaining,
+        "paid_credits": paid_credits,
+        "single_scan_price_usd": 0.99,
+    }
+
+
+@api_router.get("/ai/scans")
+async def list_scans(user: dict = Depends(get_current_user)):
+    cursor = db.scans.find({"user_id": user["id"]}, {"_id": 0}).sort("created_at", -1).limit(20)
+    return await cursor.to_list(20)
+
+
+@api_router.post("/checkout/scan-credit")
+async def buy_scan_credit(user: dict = Depends(get_current_user)):
+    """Stripe one-time $0.99 charge for a single AI scan credit. Reuses Stripe key from env."""
+    api_key = os.environ.get("STRIPE_API_KEY", "").strip()
+    if not api_key or "emergent" in api_key.lower():
+        # Test/sandbox mode — grant credit immediately for dev/testing.
+        await db.users.update_one({"id": user["id"]}, {"$inc": {"scan_credits": 1}})
+        return {"granted": True, "mode": "sandbox", "scan_credits": user.get("scan_credits", 0) + 1}
+    try:
+        sc = StripeCheckout(api_key=api_key)
+        session = sc.create_checkout_session(CheckoutSessionRequest(
+            amount=0.99,
+            currency="usd",
+            success_url=os.environ.get("PUBLIC_APP_URL", "https://shieldtosuit.app") + "/?scan_credit=ok",
+            cancel_url=os.environ.get("PUBLIC_APP_URL", "https://shieldtosuit.app") + "/?scan_credit=cancel",
+            client_reference_id=user["id"],
+            metadata={"product": "scan_credit_single", "user_id": user["id"]},
+        ))
+        return {"url": session.url, "session_id": session.id}
+    except Exception as e:
+        logger.warning(f"Stripe scan-credit checkout failed: {e}")
+        raise HTTPException(status_code=500, detail="Checkout failed")
+
+
+
+
 @api_router.delete("/ai/generated/{doc_id}")
 async def delete_generated(doc_id: str, user: dict = Depends(get_current_user)):
     res = await db.generated_docs.delete_one({"id": doc_id, "user_id": user["id"]})

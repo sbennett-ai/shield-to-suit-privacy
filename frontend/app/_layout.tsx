@@ -36,6 +36,14 @@ export default function RootLayout() {
               name="agency"
               options={{ title: "Agency Dashboard", presentation: "card" }}
             />
+            <Stack.Screen
+              name="templates"
+              options={{ title: "Free Templates", presentation: "card" }}
+            />
+            <Stack.Screen
+              name="scan"
+              options={{ title: "AI Scan & Improve", presentation: "card" }}
+            />
           </Stack>
         </AuthProvider>
       </SafeAreaProvider>
