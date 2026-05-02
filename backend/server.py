@@ -60,6 +60,10 @@ client = AsyncIOMotorClient(mongo_url, serverSelectionTimeoutMS=10000, connectTi
 db = client[DB_NAME]
 
 app = FastAPI(title="Public Safety Job Finder API")
+from fastapi.staticfiles import StaticFiles
+_static_dir = Path(__file__).parent / "static"
+if _static_dir.exists():
+    app.mount("/static", StaticFiles(directory=str(_static_dir)), name="static")
 api_router = APIRouter(prefix="/api")
 security = HTTPBearer()
 
@@ -1524,6 +1528,58 @@ async def promote_recruiter(payload: RecruiterPromote, user: dict = Depends(get_
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail="User not found")
     return {"promoted": True, "email": payload.email.lower()}
+
+
+class FounderGrant(BaseModel):
+    email: EmailStr
+    position: Optional[int] = None  # if None, assigned automatically
+
+
+@api_router.post("/agency/grant-founder")
+async def grant_founder(payload: FounderGrant, user: dict = Depends(get_current_user)):
+    """Admin manually grants lifetime Premium + Founder badge to any user."""
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin only")
+    target = await db.users.find_one({"email": payload.email.lower()})
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    pos = payload.position
+    if pos is None:
+        # find next available founder position
+        existing = await db.users.count_documents({"is_founder": True, "is_admin": {"$ne": True}})
+        pos = existing + 1
+    await db.users.update_one(
+        {"email": payload.email.lower()},
+        {"$set": {"is_premium": True, "is_founder": True, "founder_position": pos}},
+    )
+    return {"granted": True, "email": payload.email.lower(), "founder_position": pos}
+
+
+@api_router.post("/agency/revoke-founder")
+async def revoke_founder(payload: FounderGrant, user: dict = Depends(get_current_user)):
+    """Admin removes founder badge + premium (premium downgrade only — does not refund)."""
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin only")
+    res = await db.users.update_one(
+        {"email": payload.email.lower()},
+        {"$set": {"is_premium": False, "is_founder": False, "founder_position": None}},
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"revoked": True, "email": payload.email.lower()}
+
+
+@api_router.get("/agency/founders")
+async def list_founders(user: dict = Depends(get_current_user)):
+    """Admin: list everyone with founder badge."""
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin only")
+    cursor = db.users.find(
+        {"is_founder": True},
+        {"_id": 0, "email": 1, "full_name": 1, "founder_position": 1, "created_at": 1, "is_premium": 1},
+    ).sort("founder_position", 1)
+    rows = await cursor.to_list(500)
+    return {"count": len(rows), "founders": rows}
 
 
 # ---------------------- PUSH NOTIFICATIONS ----------------------

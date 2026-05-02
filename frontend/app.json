@@ -30,7 +30,15 @@
     "web": {
       "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "name": "Shield To Suit",
+      "shortName": "ShieldToSuit",
+      "description": "AI-powered $100K+ public safety jobs. Built by a 23-year cop.",
+      "themeColor": "#0a0d14",
+      "backgroundColor": "#050810",
+      "display": "standalone",
+      "orientation": "portrait",
+      "lang": "en"
     },
     "plugins": [
       "expo-router",
