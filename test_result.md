@@ -268,6 +268,54 @@ frontend:
         -agent: "testing"
         -comment: "Visited /api/landing (public URL per backend ingress). Title='Shield To Suit · $100K+ Public Safety Career App'. Hero 'The career app Indeed forgot to build for us.' renders. Pills BUILT BY A 23-YEAR COP, FIRE · EMS · LE, FOUNDERS GET FREE PREMIUM present. Form (name/email/role) submits → confirmation 'FOUNDER #5 CONFIRMED · Premium FREE for life · 45 spots left'. 'FOUNDER SPOTS LEFT' stat present. PASS."
 
+  - task: "Job Alerts — /alerts saved searches + create modal"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/alerts.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Mobile 390x844 admin. Jobs toolbar has 3 buttons: FIND ME JOBS (blue), bell (alerts-btn), ⇄ (compare-toggle-btn). Tap bell → /alerts loads with 'JOB ALERTS' header + subtitle + '+' add button (testID add-alert-btn) top-right. Tap + opens modal with ALERT NAME / KEYWORDS / LOCATION CONTAINS / MIN SALARY / CATEGORY chips (ANY, Law Enforcement, Federal Law Enforcement, Fire / EMS, Corrections). Filled name=Test Federal LE, keywords=federal,agent, min_salary=130000, category=Federal Law Enforcement. SAVE ALERT closed modal + new card appears showing title, subtitle with '$130K min · Federal Law Enforcement', and '🔍 federal,agent' keyword line. PASS. KNOWN GAP (non-blocker per spec): tapping an alert card pushes /alert/{id} which shows 'Unmatched Route · Page could not be found' — dynamic detail route not implemented. Delete via trash icon not exercised but handler present in code."
+
+  - task: "Compare Jobs — /compare side-by-side screen"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/compare.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Tapped ⇄ compare-toggle-btn → background turns blue (active). Blue bar 'Tap 2-4 jobs to compare' appears with disabled COMPARE → button. Tapped 3 job cards — each shows checkmark, counter updates to '3 selected', COMPARE → enables. Tap navigates to /compare?ids=... (verified URL contains /compare and 3 ids). Compare screen shows: 'SIDE-BY-SIDE · 3 jobs' header; header row with title, agency, location per job (📍 Los Angeles, San Diego, Multiple US Cities); MATCH SCORE row 70%/60%/60% (70% cell has gold border + 🏆 trophy); SALARY MID-POINT $128K/$153K(🏆)/$128K; SALARY MAX $145K/$175K(🏆)/$155K; TOP REQUIREMENTS bullets per job (POST Certification, Sergeant rank, US Citizenship etc); APPLY row with 3 blue 'OPEN →' buttons. Layout clean, not cramped on 390px. PASS."
+
+  - task: "Mock Oral Board — /interview AI questions + grading"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/interview.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Profile tab shows two side-by-side cards (interview-btn yellow mic 'MOCK ORAL BOARD · 5 AI questions · graded' + refer-btn green people 'REFER FRIENDS · Unlock founder badge'). /interview loads with MOCK ORAL BOARD header, ROLE input default 'Police Officer', DIFFICULTY chips EASY/MEDIUM/HARD, START ORAL BOARD CTA. Set ROLE='Detective', DIFFICULTY=MEDIUM. START → Gemini generated question in 13.7s. Rendered: 'QUESTION 1 / 5' progress bar, BEHAVIORAL category label, full question text ('As a Sergeant, you've developed strong leadership...'), 💡 tip text, 'YOUR ANSWER' label, multiline paste box, SUBMIT FOR GRADING CTA. Typed 146-char answer about securing scene + witnesses + evidence. SUBMIT → grading completed in 13.8s. Result shows SCORE (big colored number 15), ✅ STRENGTHS bullets, 🔧 IMPROVE bullets, ⭐ MODEL ANSWER section, NEXT QUESTION → button (testID next-question-btn). All 5 required result elements present. Performance: both calls ~14s, under 15s budget. PASS."
+
+  - task: "Referral System — /referral share link + tiers + copy"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/referral.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Tapped refer-btn from Profile → /referral loads. Hero 'Bring your brothers and sisters' + subtitle render. YOUR REFERRAL LINK card shows actual share URL 'https://shieldtosuit.app/?ref=admin4cbf' (from /api/referral/code). Blue COPY LINK (testID copy-ref-btn) + green SHARE (testID share-ref-btn) buttons present. Big stat box shows '0 REFERRALS' for admin. UNLOCK REWARDS section with 3 tier cards: 🛡️ FOUNDER BADGE (0 of 3 referrals + progress bar), ⭐ FREE PREMIUM YEAR (0 of 5), 💎 CUSTOM RECRUITER BADGE (0 of 10). TOP REFERRERS leaderboard not shown (no users with referrals yet, correct behavior). Tapped COPY LINK — did not crash; haptic + Clipboard.setStringAsync fired. (Alert.alert 'Copied!' on react-native-web renders as in-page modal that closes quickly, so text wasn't captured in DOM — non-blocker, same behavior observed on prior Scan test.) SHARE button tappable (not exercised to avoid native share sheet). PASS."
+
   - task: "Generated Doc — Translate Buttons (ES/FR/TL)"
     implemented: true
     working: "NA"
@@ -444,7 +492,22 @@ test_plan:
 agent_communication:
     -agent: "testing"
     -message: |
-      FRONTEND UI TEST — Shield To Suit new FREE TEMPLATES + AI SCAN features (mobile 390x844, admin@publicsafety.app).
+      FRONTEND UI TEST — 4 NEW Shield To Suit features (mobile 390x844, admin@publicsafety.app). All 4 flows PASS.
+
+      ✅ 1) JOB ALERTS (/alerts): Jobs toolbar has 3 buttons (FIND ME JOBS blue, 🔔 bell=alerts-btn, ⇄ compare-toggle-btn). Bell → /alerts with 'JOB ALERTS' header + '+' add button. + opens modal with ALERT NAME / KEYWORDS / LOCATION CONTAINS / MIN SALARY / CATEGORY chips (ANY, Law Enforcement, Federal Law Enforcement, Fire / EMS, Corrections). Saved 'Test Federal LE' with keywords federal,agent / $130K min / Federal Law Enforcement — card appears with title, '$130K min · Federal Law Enforcement' subtitle, and '🔍 federal,agent' line. POST /api/alerts + GET /api/alerts both 200.
+         KNOWN GAP per review spec (non-blocker): tapping an alert card pushes /alert/{id} → 'Unmatched Route · Page could not be found'. Dynamic route not yet implemented (main agent was pre-warned).
+
+      ✅ 2) COMPARE JOBS (/compare): ⇄ toggle turns active blue, blue bar 'Tap 2-4 jobs to compare' appears with disabled COMPARE → button. Selected 3 cards (each shows checkmark + counter updates to '3 selected'), COMPARE → enabled and navigated to /compare?ids=... POST /api/jobs/compare 200. Screen renders 'SIDE-BY-SIDE · 3 jobs' header, per-job title/agency/📍location cards, MATCH SCORE row (70%/60%/60% with 70% as gold-bordered 🏆 winner), SALARY MID-POINT ($128K/$153K🏆/$128K), SALARY MAX ($145K/$175K🏆/$155K), TOP REQUIREMENTS bullets per job, APPLY row with 3 blue OPEN → buttons. Layout clean on 390px.
+
+      ✅ 3) MOCK ORAL BOARD (/interview): Profile tab shows two side-by-side cards below EXPLORE ADJACENT CAREERS — MOCK ORAL BOARD (yellow mic, '5 AI questions · graded') + REFER FRIENDS (green people, 'Unlock founder badge'). /interview renders ROLE input (default 'Police Officer') + DIFFICULTY chips EASY/MEDIUM/HARD + START ORAL BOARD CTA. Set ROLE=Detective, DIFFICULTY=MEDIUM, START → Gemini returned 5 questions in 13.7s. Shows 'QUESTION 1 / 5' progress bar, BEHAVIORAL category, big question text, 💡 tip, 'YOUR ANSWER' paste box, SUBMIT FOR GRADING. Typed 146-char answer, submit → grade returned in 13.8s with SCORE big colored number (15), ✅ STRENGTHS bullets, 🔧 IMPROVE bullets, ⭐ MODEL ANSWER, NEXT QUESTION →. Both Gemini calls ~14s each — under 15s budget.
+
+      ✅ 4) REFERRAL (/referral): Hero 'Bring your brothers and sisters' + subtitle. YOUR REFERRAL LINK card shows real URL 'https://shieldtosuit.app/?ref=admin4cbf' from /api/referral/code (200). COPY LINK (blue, testID copy-ref-btn) + SHARE (green, testID share-ref-btn). Big stat box '0 REFERRALS'. UNLOCK REWARDS with 3 tier cards: 🛡️ FOUNDER BADGE (0 of 3 + progress bar), ⭐ FREE PREMIUM YEAR (0 of 5), 💎 CUSTOM RECRUITER BADGE (0 of 10). TOP REFERRERS leaderboard correctly hidden (no refs yet). COPY LINK tap fires Clipboard.setStringAsync + haptic + Alert.alert — on react-native-web the alert renders as fast in-page modal, DOM snapshot did not catch 'Copied!' string but no crash occurred. SHARE button tappable (not exercised to avoid native share sheet).
+
+      REGRESSION: zero console errors, all /api calls 200 (/api/alerts, /api/matches, /api/jobs/compare, /api/auth/me, /api/profile, /api/interview/start, /api/interview/grade, /api/referral/code, /api/referral/leaderboard). No layout overflow or cramping on 390x844.
+
+      Performance: all flows under 15s. Interview is the longest (14s start + 14s grade), well within budget.
+
+      Only outstanding item: `/alert/[id]` dynamic detail route not implemented — pre-flagged in review spec as 'may not exist yet · not a blocker'. Main agent can ship this batch; optionally add a lightweight alert-detail screen later.
 
       ✓ Docs tab (/(tabs)/documents): both new entry cards render at top above the upload list — FREE TEMPLATES (blue doc icon + "Build a resume or cover letter from a template — no AI needed") and AI SCAN & IMPROVE (green scan icon + "Paste any resume — AI gives ATS score + line-by-line rewrites"). testIDs open-templates-btn and open-scan-btn both visible and navigate correctly.
       ✓ Templates screen (/templates): RESUME/COVER LETTER tabs render. RESUME tab lists all 3 cards with colored icons, titles, and 2-line subtitles: Law Enforcement — Classic / Federal Agent — Promotion-Ready / Fire / EMS Officer. Tapping LEO Classic loads a 23-field form (awards, cert_1..3, city, education, email, full_name, headline, summary, job fields, etc.). Filled city=Phoenix, state=AZ, summary="23 years patrol". BUILD MY RESUME → /generated/{uuid} with correctly substituted placeholders ("Phoenix, AZ", "23 years patrol") and unfilled fields shown as _(fill in)_. ATS 75% badge + PRINT/SHARE PDF/EDIT actions render on the generated doc view.
