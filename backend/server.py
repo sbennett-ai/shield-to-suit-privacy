@@ -1173,7 +1173,7 @@ def _heuristic_match(profile: dict, job: dict) -> tuple[int, str]:
     return score, reason
 
 
-@api_router.get("/jobs/matches", response_model=List[JobMatchOut])
+@api_router.get("/matches", response_model=List[JobMatchOut])
 async def matches(min_salary: int = 100000, user: dict = Depends(get_current_user)):
     """Return jobs ranked by match score for the current user (heuristic, free, fast)."""
     profile = await db.profiles.find_one({"user_id": user["id"]}, {"_id": 0}) or {}

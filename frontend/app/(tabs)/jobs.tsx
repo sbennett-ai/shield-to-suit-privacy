@@ -42,7 +42,7 @@ export default function JobsScreen() {
 
   const load = useCallback(async () => {
     try {
-      const res = await api.get("/jobs/matches");
+      const res = await api.get("/matches");
       setMatches(res.data || []);
     } catch (e) {
       // fallback for unauthenticated
