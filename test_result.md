@@ -280,6 +280,42 @@ frontend:
         -agent: "main"
         -comment: "Added translate row above delete button. Each button calls /translate then PUT /ai/generated/{id} to persist translated text. Spanish/French/Tagalog supported."
 
+  - task: "Docs Tab — FREE TEMPLATES & AI SCAN cards"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/(tabs)/documents.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Mobile 390x844 as admin. Docs screen shows two prominent entry cards above the documents list: '📄 FREE TEMPLATES' (blue Ionicon document-text) with subtitle 'Build a resume or cover letter from a template — no AI needed' and '🤖 AI SCAN & IMPROVE' (green Ionicon scan) with subtitle 'Paste any resume — AI gives ATS score + line-by-line rewrites'. Both testIDs (open-templates-btn / open-scan-btn) resolvable and visible. Tapping navigates to /templates and /scan respectively. PASS."
+
+  - task: "Templates Flow — /templates screen + render"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/templates.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Screen loads with RESUME / COVER LETTER top tabs. Three resume templates render as cards each with colored icon (shield/ribbon/flame), title and 2-line subtitle: 'Law Enforcement — Classic' (Clean reverse-chronological. Works for patrol, detective, supervisor roles.), 'Federal Agent — Promotion-Ready' (Emphasizes clearances, special details, leadership impact.), 'Fire / EMS Officer' (Captains, Battalion Chiefs, EMS Supervisors. Highlights certs and command.). Tapping Law Enforcement — Classic loads form with exactly 23 input fields (awards, cert_1..3, city, education, email, full_name, headline, summary, job_* etc.). Filled city=Phoenix, state=AZ, summary='23 years patrol'. Tapped BUILD MY RESUME (testID render-template-btn) → navigated to /generated/{uuid}. Rendered markdown correctly substituted placeholders: 'Phoenix, AZ' and '23 years patrol' appear in the output; unfilled fields show _(fill in)_. ATS COMPATIBILITY 75% badge rendered, PRINT/SHARE PDF/EDIT actions present. PASS."
+
+  - task: "AI Scan & Improve — /scan screen"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/scan.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Scan screen loads with top status bar 'PREMIUM · Unlimited AI scans' for admin (is_premium=true). Two tabs RESUME / COVER LETTER, big multiline paste box with placeholder 'Paste your resume text here. AI will critique it line-by-line and suggest rewrites.', char count '0 / 8000 characters'. SCAN & RECOMMEND IMPROVEMENTS button (testID scan-btn) present. Pasted 222-char sample resume about POLICE OFFICER / 23 yrs / Patrol/K-9/SWAT — loading spinner appeared for ~25s, then full result rendered: big green '65' score, 'out of 100', ✅ STRENGTHS bullets, ⚠️ WEAKNESSES bullets, ✏️ SUGGESTED REWRITES with BEFORE/AFTER/why cards, 🔑 ATS KEYWORDS MISSING chips, 🎯 NEXT ACTION card. All 5 expected sections present. Layout clean on 390x844. PASS. Minor: Empty-content click for 'Need more content' validation — Alert.alert in react-native-web renders as an in-page modal rather than a browser-native dialog, so the playwright dialog handler did not capture it; but the scan did NOT fire (no API call, no result rendered) confirming the <80-char guard is working as designed."
+
   - task: "Cross-Field AI Insights — POST /api/insights/adjacent"
     implemented: true
     working: true
@@ -406,6 +442,19 @@ test_plan:
   test_priority: "high_first"
 
 agent_communication:
+    -agent: "testing"
+    -message: |
+      FRONTEND UI TEST — Shield To Suit new FREE TEMPLATES + AI SCAN features (mobile 390x844, admin@publicsafety.app).
+
+      ✓ Docs tab (/(tabs)/documents): both new entry cards render at top above the upload list — FREE TEMPLATES (blue doc icon + "Build a resume or cover letter from a template — no AI needed") and AI SCAN & IMPROVE (green scan icon + "Paste any resume — AI gives ATS score + line-by-line rewrites"). testIDs open-templates-btn and open-scan-btn both visible and navigate correctly.
+      ✓ Templates screen (/templates): RESUME/COVER LETTER tabs render. RESUME tab lists all 3 cards with colored icons, titles, and 2-line subtitles: Law Enforcement — Classic / Federal Agent — Promotion-Ready / Fire / EMS Officer. Tapping LEO Classic loads a 23-field form (awards, cert_1..3, city, education, email, full_name, headline, summary, job fields, etc.). Filled city=Phoenix, state=AZ, summary="23 years patrol". BUILD MY RESUME → /generated/{uuid} with correctly substituted placeholders ("Phoenix, AZ", "23 years patrol") and unfilled fields shown as _(fill in)_. ATS 75% badge + PRINT/SHARE PDF/EDIT actions render on the generated doc view.
+      ✓ Scan screen (/scan): status bar shows "PREMIUM · Unlimited AI scans" for admin. RESUME/COVER LETTER tabs + 8000-char paste box + SCAN & RECOMMEND IMPROVEMENTS button all render cleanly. Pasted 222-char police resume sample — Gemini took ~25s then returned full result with all 5 sections: ✅ STRENGTHS, ⚠️ WEAKNESSES, ✏️ SUGGESTED REWRITES with BEFORE/AFTER/why cards, 🔑 ATS KEYWORDS MISSING chips, 🎯 NEXT ACTION card. Big colored score number rendered "65" (amber). Backend logs confirm POST /api/ai/scan-document 200.
+      ✓ Regression: Profile tab still shows PREMIUM + OWNER/ADMIN/FOUNDER badges; Jobs tab still shows match-% badges; 0 console errors; only failing requests are cloudflare RUM telemetry (unrelated).
+
+      Minor observation (non-blocking): The "Need more content" empty-content validation on the scan screen uses Alert.alert which on react-native-web renders as an in-page modal (not a browser dialog), so automated browser dialog handlers won't capture it — but the guard still fires correctly (scan does not proceed on <80-char input). No action required.
+
+      All 3 new flows requested are working end-to-end. Main agent can proceed to summary/finish for this batch.
+
     -agent: "main"
     -message: |
       Implemented full feature batch on top of existing app:
