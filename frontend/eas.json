@@ -1,0 +1,27 @@
+{
+  "build": {
+    "preview": {
+      "android": {
+        "buildType": "apk"
+      },
+      "distribution": "internal"
+    },
+    "production": {
+      "android": {
+        "buildType": "app-bundle",
+        "gradleCommand": ":app:bundleRelease",
+        "env": {
+          "EXPO_PUBLIC_BACKEND_URL": "https://public-safety-jobs.preview.emergentagent.com"
+        }
+      },
+      "autoIncrement": true
+    }
+  },
+  "submit": {
+    "production": {}
+  },
+  "cli": {
+    "version": ">= 3.0.0",
+    "promptToConfigurePushNotifications": false
+  }
+}
