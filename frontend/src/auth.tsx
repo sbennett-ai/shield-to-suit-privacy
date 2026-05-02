@@ -14,6 +14,7 @@ type User = {
   jobs_tailored: number;
   free_jobs_left: number;
   language?: string;
+  email_digest_opt_in?: boolean;
   created_at: string;
 };
 

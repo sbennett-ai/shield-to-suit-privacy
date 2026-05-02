@@ -96,6 +96,7 @@ class UserOut(BaseModel):
     jobs_tailored: int = 0
     free_jobs_left: int = 3
     language: str = "en"
+    email_digest_opt_in: bool = True
     created_at: str
 
 
@@ -252,6 +253,7 @@ def to_user_out(user: dict) -> UserOut:
         jobs_tailored=jobs_tailored,
         free_jobs_left=max(0, FREE_JOB_LIMIT - jobs_tailored) if not is_premium else 9999,
         language=user.get("language", "en"),
+        email_digest_opt_in=user.get("email_digest_opt_in", True),
         created_at=user["created_at"],
     )
 
@@ -1670,7 +1672,233 @@ async def daily_digest(user: dict = Depends(get_current_user)):
 
 
 
-# ---------------------- SEED DATA ----------------------
+# ---------------------- EMAIL DIGEST (FREE — works with any SMTP host) ----------------------
+import smtplib
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+
+SMTP_HOST = os.environ.get("SMTP_HOST", "").strip()
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "587") or 587)
+SMTP_USER = os.environ.get("SMTP_USER", "").strip()
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "").strip()
+FROM_EMAIL = os.environ.get("FROM_EMAIL", "").strip() or SMTP_USER
+FROM_NAME = os.environ.get("FROM_NAME", "Shield To Suit").strip()
+PUBLIC_APP_URL = os.environ.get("PUBLIC_APP_URL", "").strip()
+
+EMAIL_ENABLED = bool(SMTP_HOST and SMTP_USER and SMTP_PASSWORD and FROM_EMAIL)
+
+
+def _send_smtp_email(to_email: str, subject: str, html_body: str, text_body: str) -> bool:
+    if not EMAIL_ENABLED:
+        return False
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = f"{FROM_NAME} <{FROM_EMAIL}>"
+    msg["To"] = to_email
+    msg.attach(MIMEText(text_body, "plain"))
+    msg.attach(MIMEText(html_body, "html"))
+    try:
+        if SMTP_PORT == 465:
+            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=15) as s:
+                s.login(SMTP_USER, SMTP_PASSWORD)
+                s.send_message(msg)
+        else:
+            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as s:
+                s.starttls()
+                s.login(SMTP_USER, SMTP_PASSWORD)
+                s.send_message(msg)
+        return True
+    except Exception as e:
+        logger.warning(f"SMTP send to {to_email} failed: {e}")
+        return False
+
+
+def _digest_html(user: dict, matches: list[dict]) -> str:
+    base = PUBLIC_APP_URL or "https://shieldtosuit.app"
+    rows = ""
+    for m in matches:
+        j = m["job"]
+        sal = f"${j.get('salary_min',0)//1000}K – ${j.get('salary_max',0)//1000}K"
+        score = m.get("match_score", 0)
+        score_color = "#10B981" if score >= 80 else ("#F59E0B" if score >= 65 else "#9CA3AF")
+        rows += f"""
+        <tr><td style="padding:14px 0;border-bottom:1px solid #1f2433;">
+          <table width="100%" cellpadding="0" cellspacing="0"><tr>
+            <td>
+              <div style="font-size:16px;font-weight:800;color:#fff;">{j.get('title','')}</div>
+              <div style="font-size:13px;color:#9CA3AF;margin-top:2px;">{j.get('agency','')} · {j.get('location','')}</div>
+              <div style="font-size:14px;font-weight:700;color:#60a5fa;margin-top:6px;">{sal}</div>
+            </td>
+            <td align="right" valign="top" width="60">
+              <span style="display:inline-block;background:{score_color};color:#fff;padding:6px 10px;border-radius:100px;font-size:12px;font-weight:900;">{score}%</span>
+            </td>
+          </tr></table>
+        </td></tr>
+        """
+    name = (user.get("full_name") or "Officer").split(" ")[0]
+    return f"""<!DOCTYPE html>
+<html><body style="margin:0;padding:0;background:#050810;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#F3F4F6;">
+  <div style="max-width:560px;margin:0 auto;padding:24px;">
+    <div style="text-align:center;padding:24px 0;">
+      <img src="{base}/static/logo.png" width="64" height="64" alt="Shield To Suit"
+           style="border-radius:14px;box-shadow:0 0 0 1px rgba(96,165,250,0.25);" />
+      <div style="font-size:14px;font-weight:900;letter-spacing:2px;margin-top:12px;color:#fff;">
+        SHIELD TO <span style="color:#60a5fa;">SUIT</span>
+      </div>
+    </div>
+    <div style="background:#11151f;border:1px solid #20263a;border-radius:16px;padding:24px;">
+      <div style="font-size:11px;letter-spacing:1.5px;font-weight:900;color:#60a5fa;">YOUR WEEKLY DIGEST</div>
+      <h1 style="font-size:22px;margin:8px 0 4px;color:#fff;">{name}, here are your top {len(matches)} matches this week.</h1>
+      <p style="font-size:14px;color:#9CA3AF;margin:0 0 18px;">All $100K+ public-safety jobs, ranked against your profile.</p>
+      <table width="100%" cellpadding="0" cellspacing="0">{rows}</table>
+      <a href="{base}" style="display:block;text-align:center;background:#2563EB;color:#fff;text-decoration:none;
+         font-weight:900;letter-spacing:1.5px;padding:14px;border-radius:12px;margin-top:20px;font-size:13px;">
+        OPEN THE APP →
+      </a>
+    </div>
+    <div style="text-align:center;color:#6B7280;font-size:11px;padding:24px 0;">
+      You're getting this because you opted into Shield To Suit's weekly job digest.<br/>
+      <a href="{base}/(tabs)/profile" style="color:#60a5fa;">Update preferences</a> ·
+      <a href="{base}/api/email/unsubscribe?u={user.get('id','')}" style="color:#60a5fa;">Unsubscribe</a>
+    </div>
+  </div>
+</body></html>"""
+
+
+def _digest_text(user: dict, matches: list[dict]) -> str:
+    name = (user.get("full_name") or "Officer").split(" ")[0]
+    lines = [f"Hey {name},", "", f"Your top {len(matches)} $100K+ matches this week:", ""]
+    for m in matches:
+        j = m["job"]
+        lines.append(f"  • [{m['match_score']}%] {j.get('title','')} — {j.get('agency','')} ({j.get('location','')})")
+        lines.append(f"    ${j.get('salary_min',0)//1000}K – ${j.get('salary_max',0)//1000}K")
+        lines.append("")
+    base = PUBLIC_APP_URL or "https://shieldtosuit.app"
+    lines.append(f"Open the app: {base}")
+    lines.append("")
+    lines.append(f"Manage email preferences: {base}/api/email/unsubscribe?u={user.get('id','')}")
+    return "\n".join(lines)
+
+
+class EmailPrefsIn(BaseModel):
+    email_digest_opt_in: bool
+
+
+@api_router.put("/auth/email-prefs")
+async def set_email_prefs(payload: EmailPrefsIn, user: dict = Depends(get_current_user)):
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"email_digest_opt_in": payload.email_digest_opt_in}},
+    )
+    return {"email_digest_opt_in": payload.email_digest_opt_in}
+
+
+@api_router.get("/email/status")
+async def email_status(user: dict = Depends(get_current_user)):
+    return {
+        "smtp_configured": EMAIL_ENABLED,
+        "from_email": FROM_EMAIL if EMAIL_ENABLED else None,
+        "from_name": FROM_NAME if EMAIL_ENABLED else None,
+    }
+
+
+@api_router.post("/email/test")
+async def email_test(user: dict = Depends(get_current_user)):
+    """Admin: send a sample weekly digest to your own inbox."""
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin only")
+    if not EMAIL_ENABLED:
+        raise HTTPException(status_code=503, detail="SMTP not configured. Set SMTP_HOST/USER/PASSWORD/FROM_EMAIL in backend/.env")
+    profile = await db.profiles.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
+    jobs_cursor = db.jobs.find({"salary_min": {"$gte": 100000}}, {"_id": 0}).limit(20)
+    jobs = await jobs_cursor.to_list(20)
+    matches = []
+    for j in jobs:
+        s, _ = _heuristic_match(profile, j)
+        matches.append({"job": j, "match_score": s})
+    matches.sort(key=lambda x: x["match_score"], reverse=True)
+    matches = matches[:3]
+    if not matches:
+        raise HTTPException(status_code=400, detail="No jobs in DB")
+    ok = _send_smtp_email(
+        user["email"],
+        f"Test digest · {len(matches)} new $100K+ matches for you",
+        _digest_html(user, matches),
+        _digest_text(user, matches),
+    )
+    if not ok:
+        raise HTTPException(status_code=500, detail="SMTP send failed — check backend logs")
+    return {"sent": True, "to": user["email"]}
+
+
+@api_router.get("/email/preview", response_class=HTMLResponse)
+async def email_preview(user: dict = Depends(get_current_user)):
+    """Admin: preview the digest in the browser."""
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin only")
+    profile = await db.profiles.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
+    jobs_cursor = db.jobs.find({"salary_min": {"$gte": 100000}}, {"_id": 0}).limit(20)
+    jobs = await jobs_cursor.to_list(20)
+    matches = []
+    for j in jobs:
+        s, _ = _heuristic_match(profile, j)
+        matches.append({"job": j, "match_score": s})
+    matches.sort(key=lambda x: x["match_score"], reverse=True)
+    matches = matches[:3]
+    return HTMLResponse(_digest_html(user, matches or [{"job": {"title": "Sample Job", "agency": "Sample Agency", "location": "—", "salary_min": 100000, "salary_max": 150000}, "match_score": 88}]))
+
+
+@api_router.post("/email/digest")
+async def send_weekly_digest(user: dict = Depends(get_current_user)):
+    """Admin: blast weekly digest to all opted-in users."""
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin only")
+    if not EMAIL_ENABLED:
+        raise HTTPException(status_code=503, detail="SMTP not configured")
+    sent = 0
+    skipped = 0
+    failed = 0
+    cursor = db.users.find(
+        {"email_digest_opt_in": {"$ne": False}, "email": {"$exists": True}},
+        {"_id": 0},
+    )
+    async for u in cursor:
+        profile = await db.profiles.find_one({"user_id": u["id"]}, {"_id": 0}) or {}
+        recent_cursor = db.jobs.find(
+            {"salary_min": {"$gte": 100000}}, {"_id": 0},
+        ).sort("created_at", -1).limit(50)
+        jobs = await recent_cursor.to_list(50)
+        scored = []
+        for j in jobs:
+            s, _ = _heuristic_match(profile, j)
+            scored.append({"job": j, "match_score": s})
+        scored.sort(key=lambda x: x["match_score"], reverse=True)
+        top = scored[:3]
+        if not top:
+            skipped += 1
+            continue
+        subject = f"🛡️ {top[0]['match_score']}% match — {top[0]['job']['title']} + {len(top)-1} more"
+        if _send_smtp_email(u["email"], subject, _digest_html(u, top), _digest_text(u, top)):
+            sent += 1
+        else:
+            failed += 1
+    return {"sent": sent, "skipped": skipped, "failed": failed}
+
+
+@app.get("/api/email/unsubscribe", response_class=HTMLResponse)
+async def email_unsubscribe(u: str = ""):
+    """Public unsubscribe link — no auth needed."""
+    if u:
+        await db.users.update_one({"id": u}, {"$set": {"email_digest_opt_in": False}})
+    return HTMLResponse("""
+    <html><body style="font-family:sans-serif;background:#050810;color:#fff;padding:60px;text-align:center;">
+      <h1>You're unsubscribed.</h1>
+      <p style="color:#9CA3AF;">No more weekly digests. Re-enable anytime in your Shield To Suit profile.</p>
+    </body></html>
+    """)
+
+
+
 SEED_JOBS = [
     {
         "title": "Police Sergeant",

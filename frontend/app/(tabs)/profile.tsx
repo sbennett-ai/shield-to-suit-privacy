@@ -196,6 +196,7 @@ export default function ProfileScreen() {
         )}
 
         <LanguageSelector />
+        <EmailDigestToggle />
 
         <Section title="PERSONAL INFO">
           <Field label="FULL NAME" testID="profile-name" value={profile.full_name} onChange={(v) => setProfile({ ...profile, full_name: v })} />
@@ -353,6 +354,42 @@ function AdjacentCareers() {
           </TouchableOpacity>
         </View>
       )}
+    </View>
+  );
+}
+
+function EmailDigestToggle() {
+  const { user, refreshUser } = useAuth();
+  const enabled = user?.email_digest_opt_in !== false;
+  const toggle = async () => {
+    try {
+      await api.put("/auth/email-prefs", { email_digest_opt_in: !enabled });
+      await refreshUser();
+    } catch (e: any) {
+      Alert.alert("Couldn't update", e?.response?.data?.detail || "Try again");
+    }
+  };
+  return (
+    <View style={styles.langBox}>
+      <Text style={styles.langLabel}>WEEKLY EMAIL DIGEST</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: colors.textPrimary, fontSize: 13, fontWeight: "700" }}>
+            {enabled ? "ON · You get 3 top matches every week" : "OFF · No emails from us"}
+          </Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 11, marginTop: 2 }}>
+            Unsubscribe anytime. Zero spam, zero data selling.
+          </Text>
+        </View>
+        <TouchableOpacity
+          testID="email-digest-toggle"
+          onPress={toggle}
+          activeOpacity={0.85}
+          style={[styles.toggle, enabled && styles.toggleOn]}
+        >
+          <View style={[styles.toggleKnob, enabled && styles.toggleKnobOn]} />
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -569,4 +606,16 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   aiBtnText: { color: colors.textInverse, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
+  toggle: {
+    width: 48, height: 28, borderRadius: 100,
+    backgroundColor: colors.surfaceElevated,
+    borderColor: colors.border, borderWidth: 1,
+    padding: 2, justifyContent: "center",
+  },
+  toggleOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  toggleKnob: {
+    width: 22, height: 22, borderRadius: 22,
+    backgroundColor: colors.textSecondary, alignSelf: "flex-start",
+  },
+  toggleKnobOn: { backgroundColor: "#fff", alignSelf: "flex-end" },
 });
