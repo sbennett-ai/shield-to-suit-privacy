@@ -46,6 +46,10 @@ SUBSCRIPTION_PLANS = {
 # This is friendlier than 3 lifetime generations and encourages real exploration.
 FREE_JOB_LIMIT = 3
 
+# First FOUNDER_LIMIT signups (via early-access landing page OR direct app signup) get
+# lifetime free Premium. Adjust freely.
+FOUNDER_LIMIT = 50
+
 # Optional free API keys for live job crawling (all free / public)
 USAJOBS_API_KEY = os.environ.get("USAJOBS_API_KEY", "").strip()
 USAJOBS_USER_AGENT = os.environ.get("USAJOBS_USER_AGENT", "shieldtosuit@public-safety.app").strip()
@@ -82,6 +86,9 @@ class UserOut(BaseModel):
     full_name: str
     is_admin: bool
     is_premium: bool = False
+    is_founder: bool = False
+    founder_position: Optional[int] = None
+    is_recruiter: bool = False
     jobs_tailored: int = 0
     free_jobs_left: int = 3
     language: str = "en"
@@ -235,6 +242,9 @@ def to_user_out(user: dict) -> UserOut:
         full_name=user["full_name"],
         is_admin=user.get("is_admin", False),
         is_premium=is_premium,
+        is_founder=user.get("is_founder", False),
+        founder_position=user.get("founder_position"),
+        is_recruiter=user.get("is_recruiter", False),
         jobs_tailored=jobs_tailored,
         free_jobs_left=max(0, FREE_JOB_LIMIT - jobs_tailored) if not is_premium else 9999,
         language=user.get("language", "en"),
@@ -249,13 +259,25 @@ async def signup(payload: UserSignup):
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
     user_id = str(uuid.uuid4())
+
+    # Founder logic: First FOUNDER_LIMIT app signups get lifetime free Premium.
+    # ALSO any email pre-registered as a founder via the landing page gets it automatically.
+    user_count = await db.users.count_documents({"is_admin": {"$ne": True}})
+    pre_registered = await db.early_access.find_one({"email": payload.email.lower()})
+    is_pre_registered_founder = bool(pre_registered and pre_registered.get("is_founder"))
+    is_one_of_first_n = user_count < FOUNDER_LIMIT
+    is_founder = is_pre_registered_founder or is_one_of_first_n
+    founder_position = (pre_registered or {}).get("position", user_count + 1)
+
     user_doc = {
         "id": user_id,
         "email": payload.email.lower(),
         "full_name": payload.full_name,
         "password_hash": hash_password(payload.password),
         "is_admin": False,
-        "is_premium": False,
+        "is_premium": is_founder,  # Founders get premium FOREVER
+        "is_founder": is_founder,
+        "founder_position": founder_position if is_founder else None,
         "tailored_job_ids": [],
         "language": "en",
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -1224,8 +1246,9 @@ class EarlyAccessIn(BaseModel):
 async def early_access(payload: EarlyAccessIn):
     existing = await db.early_access.find_one({"email": payload.email.lower()})
     if existing:
-        return {"already_registered": True, "position": existing.get("position", 0)}
+        return {"already_registered": True, "position": existing.get("position", 0), "is_founder": existing.get("is_founder", False)}
     count = await db.early_access.count_documents({})
+    is_founder = (count + 1) <= FOUNDER_LIMIT
     doc = {
         "id": str(uuid.uuid4()),
         "email": payload.email.lower(),
@@ -1233,22 +1256,28 @@ async def early_access(payload: EarlyAccessIn):
         "role": payload.role or "",
         "source": payload.source or "landing",
         "position": count + 1,
-        "is_founder": (count + 1) <= 100,  # First 100 = lifetime free Premium
+        "is_founder": is_founder,  # First FOUNDER_LIMIT signups = lifetime free Premium
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.early_access.insert_one(doc)
+    # If this email already has an account, immediately grant lifetime premium + founder badge
+    if is_founder:
+        await db.users.update_one(
+            {"email": payload.email.lower()},
+            {"$set": {"is_premium": True, "is_founder": True, "founder_position": doc["position"]}},
+        )
     return {
         "ok": True,
         "position": doc["position"],
-        "is_founder": doc["is_founder"],
-        "spots_left_for_founders": max(0, 100 - doc["position"]),
+        "is_founder": is_founder,
+        "spots_left_for_founders": max(0, FOUNDER_LIMIT - doc["position"]),
     }
 
 
 @api_router.get("/early-access/count")
 async def early_access_count():
     count = await db.early_access.count_documents({})
-    return {"signups": count, "founders_left": max(0, 100 - count)}
+    return {"signups": count, "founders_left": max(0, FOUNDER_LIMIT - count), "founder_total": FOUNDER_LIMIT}
 
 
 # ---------------------- TRANSLATION (Spanish + future) ----------------------

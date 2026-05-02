@@ -150,10 +150,14 @@ export default function ProfileScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.subLabel}>SUBSCRIPTION</Text>
             <Text style={styles.subValue}>
-              {user?.is_premium ? "PREMIUM • UNLIMITED JOBS" : `FREE • ${user?.free_jobs_left ?? 3} jobs left`}
+              {user?.is_founder
+                ? `🛡️ FOUNDER #${user.founder_position ?? "—"} · LIFETIME PREMIUM`
+                : user?.is_premium
+                  ? "PREMIUM • UNLIMITED JOBS"
+                  : `FREE • ${user?.free_jobs_left ?? 3} jobs left`}
             </Text>
           </View>
-          {!user?.is_premium && (
+          {!user?.is_premium && !user?.is_founder && (
             <TouchableOpacity
               testID="upgrade-from-profile"
               style={styles.upgradeBtn}

@@ -8,6 +8,9 @@ type User = {
   full_name: string;
   is_admin: boolean;
   is_premium: boolean;
+  is_founder: boolean;
+  founder_position?: number | null;
+  is_recruiter: boolean;
   jobs_tailored: number;
   free_jobs_left: number;
   language?: string;
