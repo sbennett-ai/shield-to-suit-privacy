@@ -238,16 +238,127 @@ frontend:
         -agent: "main"
         -comment: "Added translate row above delete button. Each button calls /translate then PUT /ai/generated/{id} to persist translated text. Spanish/French/Tagalog supported."
 
+  - task: "Cross-Field AI Insights — POST /api/insights/adjacent"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "use_llm=false returns {track:'Law Enforcement', suggestions: 6 items with {title, why}, ai_suggestions:[]}. use_llm=true returns 5 ai_suggestions with {title, salary_range, why}. Graceful-fallback confirmed via code review (except/logger.warning + curated list still returned). PASS."
+
+  - task: "Agency Jobs — POST /api/agency/jobs"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Admin POST returns JobOut with id starting 'agency-' (e.g. agency-e70f7644b62d). Non-admin/non-recruiter gets 403 'Recruiter / agency access required'. PASS."
+
+  - task: "Agency Applicants — GET /api/agency/applicants"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Admin returns {applicants:[...], jobs_posted:int}. Applicant shape includes user_id, email, full_name, headline, skills, certifications, tailored_resumes[] (each with title, ats_score, created_at). Non-recruiter 403. PASS."
+
+  - task: "Agency Promote — POST /api/agency/promote"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Admin promotes user → {promoted:true, email:...}. Non-admin → 403. Newly-signed-up user gets 403 on /agency/* BEFORE promotion; after promote + re-login, same user successfully posts job (agency=LAPD, id starts with agency-) and GETs /agency/applicants (200). PASS."
+
+  - task: "Agency Early-Access Export — JSON + CSV"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "GET /api/agency/early-access returns {count, rows:[{position,email,name,role,is_founder,source,created_at,...}]}. GET /api/agency/early-access.csv returns Content-Type text/csv with header 'position,email,name,role,is_founder,source,created_at'. Both endpoints 403 for non-admin. PASS."
+
+  - task: "Push Notification Registration — POST/DELETE /api/notifications/register"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "POST with {expo_push_token, platform:'ios'} → {registered:true}. DELETE → {unregistered:true}. Token persists in user doc (verified indirectly via subsequent /test returning 200). PASS."
+
+  - task: "Push Notification Test — POST /api/notifications/test"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Without registered token → 400 'No push token registered'. With fake ExponentPushToken[fake-test-12345] → 200 {sent:true} (Expo accepted request-shape; ticket-level rejection is transparent to the endpoint). No 5xx. PASS."
+
+  - task: "Daily Digest — POST /api/notifications/daily-digest"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    -agent: "testing"
+    -message: |
+      Ran NEW-endpoint test suite (/app/backend_test_new.py) against the external preview URL. 24/24 checks PASS.
+
+      Verified:
+      - POST /api/insights/adjacent (use_llm=false): curated 6 suggestions for 'Law Enforcement' track, all {title, why}, ai_suggestions=[].
+      - POST /api/insights/adjacent (use_llm=true): Gemini returned 5 ai_suggestions with {title, salary_range, why}. Graceful-fallback code path confirmed in source (try/except → curated suggestions still returned).
+      - POST /api/agency/jobs: admin → JobOut id starting 'agency-'. Non-admin/non-recruiter → 403.
+      - GET  /api/agency/applicants: admin → {applicants, jobs_posted}. Applicant shape matches spec exactly (user_id, email, full_name, headline, skills, certifications, tailored_resumes[] with title/ats_score/created_at). Non-recruiter → 403.
+      - POST /api/agency/promote: admin → {promoted:true, email}. Non-admin → 403. After promotion, re-logged-in target user successfully hits /agency/jobs (200, agency='LAPD') and /agency/applicants (200). Pre-promotion same user got 403.
+      - GET  /api/agency/early-access (JSON): admin → {count, rows[]} with all expected fields. Non-admin → 403.
+      - GET  /api/agency/early-access.csv: admin → Content-Type text/csv with header 'position,email,name,role,is_founder,source,created_at'. Non-admin → 403.
+      - POST /api/notifications/register + DELETE: both 200 with correct booleans.
+      - POST /api/notifications/test: no token → 400; fake token → 200 {sent:true} (Expo accepted request shape). No 5xx crash.
+      - POST /api/notifications/daily-digest: non-admin → 403; admin with no registered tokens → 200 {sent:0}. No crash.
+
+      No regressions observed in the original 31 checks (admin login, profile update, early-access, jobs all succeed in backend logs during this run). All new endpoints good to ship.
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        -working: true
+        -agent: "testing"
+        -comment: "Non-admin → 403. Admin → 200 {sent:0} when no users have push tokens. No crash. PASS."
+
 metadata:
   created_by: "main_agent"
-  version: "2.0"
-  test_sequence: 1
+  version: "2.1"
+  test_sequence: 2
   run_ui: false
 
 test_plan:
-  current_focus:
-    - "AI Match Scoring — GET /api/jobs/matches & POST /api/jobs/find-me-jobs"
-    - "Landing Page hosting — GET /landing & GET /api/landing"
+  current_focus: []
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"

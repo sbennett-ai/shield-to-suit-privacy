@@ -32,6 +32,10 @@ export default function RootLayout() {
               name="generated/[id]"
               options={{ title: "Document", presentation: "card" }}
             />
+            <Stack.Screen
+              name="agency"
+              options={{ title: "Agency Dashboard", presentation: "card" }}
+            />
           </Stack>
         </AuthProvider>
       </SafeAreaProvider>

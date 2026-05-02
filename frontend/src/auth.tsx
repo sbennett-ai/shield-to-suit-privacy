@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { api, getStoredUser, setAuthToken, setStoredUser } from "./api";
+import { registerForPushAsync } from "./notifications";
 
 type User = {
   id: string;
@@ -52,6 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await setAuthToken(res.data.access_token);
     await setStoredUser(res.data.user);
     setUser(res.data.user);
+    registerForPushAsync().catch(() => null);
   };
 
   const login = async (email: string, password: string) => {
@@ -59,6 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await setAuthToken(res.data.access_token);
     await setStoredUser(res.data.user);
     setUser(res.data.user);
+    registerForPushAsync().catch(() => null);
   };
 
   const logout = async () => {

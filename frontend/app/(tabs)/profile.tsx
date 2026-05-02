@@ -176,6 +176,21 @@ export default function ProfileScreen() {
           <Ionicons name="chevron-forward" size={18} color={colors.textInverse} />
         </TouchableOpacity>
 
+        <AdjacentCareers />
+
+        {(user?.is_admin || (user as any)?.is_recruiter) && (
+          <TouchableOpacity
+            testID="agency-dashboard-btn"
+            style={styles.agencyBtn}
+            activeOpacity={0.85}
+            onPress={() => router.push("/agency")}
+          >
+            <Ionicons name="briefcase" size={18} color={colors.textInverse} />
+            <Text style={styles.findMeJobsText}>AGENCY DASHBOARD</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.textInverse} />
+          </TouchableOpacity>
+        )}
+
         <LanguageSelector />
 
         <Section title="PERSONAL INFO">
@@ -278,6 +293,65 @@ const LANGUAGES = [
   { code: "fr", label: "FR", flag: "🇫🇷" },
   { code: "tl", label: "TL", flag: "🇵🇭" },
 ];
+
+function AdjacentCareers() {
+  const [data, setData] = useState<{ track: string; suggestions: { title: string; why: string }[]; ai_suggestions: any[] } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  const load = async (useLlm = false) => {
+    setLoading(true);
+    try {
+      const res = await api.post("/insights/adjacent", { use_llm: useLlm });
+      setData(res.data);
+      setExpanded(true);
+    } catch (e: any) {
+      Alert.alert("Couldn't load", e?.response?.data?.detail || "Try again");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <View style={styles.adjBox}>
+      <TouchableOpacity style={styles.adjHeader} onPress={() => (expanded ? setExpanded(false) : load(false))} activeOpacity={0.85}>
+        <Ionicons name="compass" size={18} color={colors.primary} />
+        <Text style={styles.adjTitle}>EXPLORE ADJACENT CAREERS</Text>
+        {loading ? <ActivityIndicator size="small" color={colors.primary} /> : <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={20} color={colors.primary} />}
+      </TouchableOpacity>
+      {expanded && data && (
+        <View style={{ gap: 8, marginTop: 4 }}>
+          <Text style={styles.adjTrack}>Detected track: {data.track}</Text>
+          {data.suggestions.map((s, i) => (
+            <View key={i} style={styles.adjItem}>
+              <Text style={styles.adjItemTitle}>{s.title}</Text>
+              <Text style={styles.adjItemWhy}>{s.why}</Text>
+            </View>
+          ))}
+          {data.ai_suggestions && data.ai_suggestions.length > 0 && (
+            <View style={{ marginTop: 6, gap: 8 }}>
+              <Text style={styles.adjTrack}>AI personalized suggestions</Text>
+              {data.ai_suggestions.map((s: any, i: number) => (
+                <View key={`ai-${i}`} style={[styles.adjItem, { borderLeftColor: "#10B981", borderLeftWidth: 3 }]}>
+                  <Text style={styles.adjItemTitle}>{s.title} {s.salary_range ? `· ${s.salary_range}` : ""}</Text>
+                  <Text style={styles.adjItemWhy}>{s.why}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+          <TouchableOpacity style={styles.aiBtn} onPress={() => load(true)} disabled={loading}>
+            {loading ? <ActivityIndicator color={colors.textInverse} /> : (
+              <>
+                <Ionicons name="sparkles" size={14} color={colors.textInverse} />
+                <Text style={styles.aiBtnText}>GENERATE AI INSIGHTS FROM MY PROFILE</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+}
 
 function LanguageSelector() {
   const { user, refreshUser } = useAuth();
@@ -448,4 +522,47 @@ const styles = StyleSheet.create({
   langChipText: { color: colors.textSecondary, fontSize: 12, fontWeight: "800", letterSpacing: 0.5 },
   langChipTextActive: { color: colors.textInverse },
   langFlag: { fontSize: 14 },
+  agencyBtn: {
+    flexDirection: "row",
+    backgroundColor: "#10B981",
+    paddingVertical: 16,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    alignItems: "center",
+    gap: 10,
+    minHeight: 56,
+  },
+  adjBox: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  adjHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  adjTitle: { color: colors.primary, fontSize: 12, fontWeight: "900", letterSpacing: 1.5, flex: 1 },
+  adjTrack: { color: colors.textSecondary, fontSize: 11, fontWeight: "700", letterSpacing: 1 },
+  adjItem: {
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: radius.sm,
+    padding: 10,
+    gap: 4,
+    borderLeftColor: colors.primary,
+    borderLeftWidth: 3,
+  },
+  adjItemTitle: { color: colors.textPrimary, fontSize: 13, fontWeight: "800" },
+  adjItemWhy: { color: colors.textSecondary, fontSize: 12, lineHeight: 17 },
+  aiBtn: {
+    flexDirection: "row",
+    backgroundColor: "#10B981",
+    paddingVertical: 10,
+    borderRadius: radius.sm,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 4,
+  },
+  aiBtnText: { color: colors.textInverse, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
 });

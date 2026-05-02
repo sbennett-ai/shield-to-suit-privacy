@@ -1290,6 +1290,301 @@ async def set_language(payload: LanguagePref, user: dict = Depends(get_current_u
     return {"language": payload.language}
 
 
+# ---------------------- CROSS-FIELD AI INSIGHTS (Adjacent Careers) ----------------------
+ADJACENT_FIELDS = {
+    "Law Enforcement": [
+        ("Corporate Security Director", "Fortune-500 corp security teams pay $140-220K. Police experience is gold."),
+        ("DoD Contractor / Federal Investigator", "Lockheed, Booz Allen, SAIC pay $130-210K for cleared LE veterans."),
+        ("Insurance Fraud SIU Investigator", "$95-150K. Detective work without the shifts."),
+        ("Loss Prevention Manager (Retail / Casino)", "$110-170K — applies surveillance and interview skills."),
+        ("Court Bailiff / Federal Marshals Service", "$100-145K + federal bennies."),
+        ("Cybersecurity Analyst (Public Sector)", "$110-180K with FedRAMP / CompTIA Security+."),
+    ],
+    "Federal Law Enforcement": [
+        ("Intelligence Community Contractor (CIA / NGA / NSA support roles)", "$140-220K with TS/SCI clearance."),
+        ("Counter-Terrorism Analyst (Booz Allen / Leidos)", "$130-200K — your federal experience pays off."),
+        ("Aviation Security (FAMS / Federal Flight Deck Officer)", "$110-160K, federal LE retirement."),
+    ],
+    "Fire / EMS": [
+        ("Fire Inspector / Code Compliance", "$105-150K with NFPA certs. No more 24-hour shifts."),
+        ("Fire Protection Engineer", "$120-180K — BS in engineering accelerates this."),
+        ("Industrial Safety Officer (Oil & Gas)", "$130-220K; field safety lead roles."),
+        ("Hospital EMS Coordinator", "$115-160K; EMS ops with stable hours."),
+    ],
+    "Corrections": [
+        ("Federal BOP Special Investigations", "$110-160K, federal LE retirement after 20."),
+        ("DSS / Probation Supervisor", "$95-140K + state pension."),
+        ("Security Operations Center (SOC) Manager", "$120-180K — corrections supervisors fit well."),
+    ],
+}
+
+
+class AdjacentRequest(BaseModel):
+    use_llm: bool = False  # if True, generate fresh AI insights via Gemini
+
+
+@api_router.post("/insights/adjacent")
+async def adjacent_careers(payload: AdjacentRequest, user: dict = Depends(get_current_user)):
+    """Return curated adjacent-career suggestions for the user. Optionally generate fresh AI insights."""
+    profile = await db.profiles.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
+
+    # Determine primary track from headline / experience
+    headline = (profile.get("headline") or "").lower()
+    exp_text = " ".join(f"{e.get('title','')} {e.get('agency','')}" for e in profile.get("experience", [])).lower()
+    text = headline + " " + exp_text
+    if any(k in text for k in ["fbi", "dea", "atf", "secret service", "tsa", "marshal", "federal"]):
+        track = "Federal Law Enforcement"
+    elif any(k in text for k in ["fire", "ems", "paramedic", "emt"]):
+        track = "Fire / EMS"
+    elif any(k in text for k in ["correction", "warden", "prison"]):
+        track = "Corrections"
+    else:
+        track = "Law Enforcement"
+
+    suggestions = [{"title": t, "why": w} for t, w in ADJACENT_FIELDS.get(track, ADJACENT_FIELDS["Law Enforcement"])]
+
+    if payload.use_llm and (profile.get("skills") or profile.get("experience")):
+        try:
+            system = (
+                "You are a career coach for public safety professionals transitioning to private sector. "
+                "Suggest 5 concrete adjacent careers with realistic salary ranges and why they fit. "
+                "Output JSON array: [{\"title\": str, \"salary_range\": str, \"why\": str}, ...]"
+            )
+            prompt = (
+                f"Candidate headline: {profile.get('headline','')}\n"
+                f"Skills: {', '.join(profile.get('skills', []))}\n"
+                f"Certs: {', '.join(profile.get('certifications', []))}\n"
+                f"Experience: {profile.get('experience', [])}\n"
+                f"Primary track detected: {track}.\n"
+                f"Suggest adjacent civilian careers paying $100K+. Return JSON only."
+            )
+            raw = await generate_with_gemini(system, prompt, f"adjacent-{user['id']}")
+            import json as _json
+            cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.MULTILINE)
+            llm_list = _json.loads(cleaned)
+            if isinstance(llm_list, list):
+                return {"track": track, "suggestions": suggestions, "ai_suggestions": llm_list}
+        except Exception as e:
+            logger.warning(f"adjacent LLM failed: {e}")
+    return {"track": track, "suggestions": suggestions, "ai_suggestions": []}
+
+
+# ---------------------- B2B AGENCY DASHBOARD ----------------------
+class AgencyJobCreate(BaseModel):
+    title: str
+    location: str
+    salary_min: int
+    salary_max: int
+    description: str
+    requirements: List[str] = []
+    apply_url: str = ""
+    category: str = "Law Enforcement"
+
+
+@api_router.post("/agency/jobs")
+async def agency_post_job(payload: AgencyJobCreate, user: dict = Depends(get_current_user)):
+    """Recruiters / Agency admins can post jobs. Admin gets full access."""
+    if not (user.get("is_admin") or user.get("is_recruiter")):
+        raise HTTPException(status_code=403, detail="Recruiter / agency access required")
+    job_id = f"agency-{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc).isoformat()
+    job = {
+        "id": job_id,
+        "title": payload.title,
+        "agency": user.get("agency_name") or user.get("full_name", "Recruiter"),
+        "location": payload.location,
+        "salary_min": payload.salary_min,
+        "salary_max": payload.salary_max,
+        "description": payload.description,
+        "requirements": payload.requirements,
+        "apply_url": payload.apply_url or f"mailto:{user['email']}",
+        "category": payload.category,
+        "posted_at": now,
+        "created_at": now,
+        "source": "agency",
+        "posted_by_user_id": user["id"],
+    }
+    await db.jobs.insert_one(job)
+    return JobOut(**{k: v for k, v in job.items() if k in JobOut.model_fields})
+
+
+@api_router.get("/agency/applicants")
+async def agency_applicants(user: dict = Depends(get_current_user)):
+    """List candidates who tailored a resume against any of MY (agency) posted jobs."""
+    if not (user.get("is_admin") or user.get("is_recruiter")):
+        raise HTTPException(status_code=403, detail="Recruiter / agency access required")
+    my_job_ids = []
+    if user.get("is_admin"):
+        cursor = db.jobs.find({}, {"_id": 0, "id": 1})
+    else:
+        cursor = db.jobs.find({"posted_by_user_id": user["id"]}, {"_id": 0, "id": 1})
+    async for j in cursor:
+        my_job_ids.append(j["id"])
+    if not my_job_ids:
+        return {"applicants": [], "jobs_posted": 0}
+    gens_cursor = db.generated_docs.find(
+        {"job_id": {"$in": my_job_ids}, "type": "resume"},
+        {"_id": 0, "user_id": 1, "job_id": 1, "title": 1, "ats_score": 1, "created_at": 1},
+    )
+    by_user: dict = {}
+    async for g in gens_cursor:
+        uid = g["user_id"]
+        by_user.setdefault(uid, []).append(g)
+    applicants = []
+    for uid, gens in by_user.items():
+        u = await db.users.find_one({"id": uid}, {"_id": 0, "email": 1, "full_name": 1})
+        p = await db.profiles.find_one({"user_id": uid}, {"_id": 0}) or {}
+        applicants.append({
+            "user_id": uid,
+            "email": u.get("email") if u else "",
+            "full_name": u.get("full_name") if u else "",
+            "headline": p.get("headline", ""),
+            "skills": p.get("skills", [])[:8],
+            "certifications": p.get("certifications", [])[:5],
+            "tailored_resumes": gens,
+        })
+    return {"applicants": applicants, "jobs_posted": len(my_job_ids)}
+
+
+@api_router.get("/agency/early-access")
+async def agency_early_access(user: dict = Depends(get_current_user)):
+    """Admin only: full early-access waitlist export-ready."""
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin only")
+    cursor = db.early_access.find({}, {"_id": 0}).sort("position", 1)
+    rows = await cursor.to_list(10000)
+    return {"count": len(rows), "rows": rows}
+
+
+@api_router.get("/agency/early-access.csv")
+async def agency_early_access_csv(user: dict = Depends(get_current_user)):
+    """Admin only: CSV download of waitlist."""
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin only")
+    cursor = db.early_access.find({}, {"_id": 0}).sort("position", 1)
+    rows = await cursor.to_list(10000)
+    out = ["position,email,name,role,is_founder,source,created_at"]
+    for r in rows:
+        out.append(",".join([
+            str(r.get("position", "")),
+            r.get("email", "").replace(",", ";"),
+            (r.get("name") or "").replace(",", ";"),
+            (r.get("role") or "").replace(",", ";"),
+            "yes" if r.get("is_founder") else "no",
+            r.get("source", ""),
+            r.get("created_at", ""),
+        ]))
+    csv_text = "\n".join(out)
+    return HTMLResponse(content=csv_text, media_type="text/csv")
+
+
+class RecruiterPromote(BaseModel):
+    email: EmailStr
+    agency_name: Optional[str] = ""
+
+
+@api_router.post("/agency/promote")
+async def promote_recruiter(payload: RecruiterPromote, user: dict = Depends(get_current_user)):
+    """Admin promotes a user to recruiter (agency dashboard access)."""
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin only")
+    res = await db.users.update_one(
+        {"email": payload.email.lower()},
+        {"$set": {"is_recruiter": True, "agency_name": payload.agency_name or "Agency"}},
+    )
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"promoted": True, "email": payload.email.lower()}
+
+
+# ---------------------- PUSH NOTIFICATIONS ----------------------
+class PushTokenIn(BaseModel):
+    expo_push_token: str
+    platform: Optional[str] = "unknown"
+
+
+@api_router.post("/notifications/register")
+async def register_push_token(payload: PushTokenIn, user: dict = Depends(get_current_user)):
+    """Save the user's Expo push token for daily digest notifications."""
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {
+            "expo_push_token": payload.expo_push_token,
+            "push_platform": payload.platform,
+            "push_registered_at": datetime.now(timezone.utc).isoformat(),
+        }},
+    )
+    return {"registered": True}
+
+
+@api_router.delete("/notifications/register")
+async def unregister_push_token(user: dict = Depends(get_current_user)):
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$unset": {"expo_push_token": "", "push_platform": "", "push_registered_at": ""}},
+    )
+    return {"unregistered": True}
+
+
+async def _send_expo_push(token: str, title: str, body: str, data: dict | None = None) -> bool:
+    """Send a single push via Expo's free push service. No setup, no SDK."""
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            r = await client.post(
+                "https://exp.host/--/api/v2/push/send",
+                json={"to": token, "title": title, "body": body, "data": data or {}, "sound": "default"},
+                headers={"Accept": "application/json", "Content-Type": "application/json"},
+            )
+            return r.status_code == 200
+    except Exception as e:
+        logger.warning(f"expo push failed: {e}")
+        return False
+
+
+@api_router.post("/notifications/test")
+async def send_test_notification(user: dict = Depends(get_current_user)):
+    token = user.get("expo_push_token")
+    if not token:
+        raise HTTPException(status_code=400, detail="No push token registered")
+    ok = await _send_expo_push(
+        token,
+        "Shield To Suit ⚡",
+        "Test notification from your job-finder. You're set up!",
+        {"screen": "/(tabs)/jobs"},
+    )
+    return {"sent": ok}
+
+
+@api_router.post("/notifications/daily-digest")
+async def daily_digest(user: dict = Depends(get_current_user)):
+    """Admin/cron: notify each opted-in user about their top 3 new matches."""
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin only")
+    sent = 0
+    cursor = db.users.find({"expo_push_token": {"$exists": True, "$ne": ""}}, {"_id": 0})
+    async for u in cursor:
+        profile = await db.profiles.find_one({"user_id": u["id"]}, {"_id": 0}) or {}
+        jobs_cursor = db.jobs.find({"salary_min": {"$gte": 100000}}, {"_id": 0}).sort("created_at", -1).limit(50)
+        jobs = await jobs_cursor.to_list(50)
+        scored = []
+        for j in jobs:
+            s, _ = _heuristic_match(profile, j)
+            scored.append((s, j))
+        scored.sort(reverse=True, key=lambda x: x[0])
+        top = scored[:3]
+        if not top:
+            continue
+        title = "🛡️ 3 new $100K+ jobs for you"
+        body = " • ".join(f"{j['title']} ({s}%)" for s, j in top)[:140]
+        ok = await _send_expo_push(u["expo_push_token"], title, body, {"screen": "/(tabs)/jobs"})
+        if ok:
+            sent += 1
+    return {"sent": sent}
+
+
+
+
+
 # ---------------------- SEED DATA ----------------------
 SEED_JOBS = [
     {
@@ -1437,10 +1732,10 @@ async def on_startup():
             await db.profiles.insert_one(Profile(user_id=user_id, full_name="Admin Owner").model_dump())
             logger.info(f"Seeded admin user: {ADMIN_EMAIL}")
         else:
-            # Make sure admin flag stays true
+            # Make sure admin flag stays true and admin is always premium
             await db.users.update_one(
                 {"email": ADMIN_EMAIL.lower()},
-                {"$set": {"is_admin": True}},
+                {"$set": {"is_admin": True, "is_premium": True}},
             )
 
         # Seed jobs if empty
